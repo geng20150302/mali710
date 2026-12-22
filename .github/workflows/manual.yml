@@ -1,0 +1,45 @@
+name: Build iDroid APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/blank.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Locate Gradle wrapper
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrapper=$(find . -name gradlew -type f | sort | head -n 1)
+          test -n "$wrapper" || { echo "Gradle wrapper not found"; exit 1; }
+          echo "dir=$(dirname "$wrapper")" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-debug-APK
+          path: '**/build/outputs/apk/**/*.apk'
+          if-no-files-found: error
