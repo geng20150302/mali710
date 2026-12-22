@@ -26,7 +26,7 @@ diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_km
     const unsigned K = kdev->csif.cs_reg_count - 4;
     const uint64_t A = (uint64_t)K, V = (uint64_t)K + 2;
  
-@@ -3228,8 +3229,8 @@ pan_kmod_kbase_csf_submit(struct pan_kmod_kbase_csf_group *g,
+@@ -3228,9 +3229,9 @@ pan_kmod_kbase_csf_submit(struct pan_kmod_kbase_csf_group *g,
        if (!kbase_csf_ring_reserve(g, r, 16 * 8))
           return 0;
        kbase_csf_emit(r, cs_ins(CS_OP_MOVE32, V << 48));
