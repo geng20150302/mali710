@@ -1,7 +1,7 @@
 From 7a0f0d8d5e8a4b2f9d3c7e1a6b5c4d3e2f1a0b9c Mon Sep 17 00:00:00 2001
 From: iDroid <idroid@localhost>
 Date: Tue, 22 Dec 2026 00:00:00 +0000
-Subject: [PATCH] kbase: limit CSF wait masks to available scoreboards
+Subject: [PATCH] kbase: limit csf wait masks to available scoreboards
 
 Mali-G710 (CSF v10) exposes eight scoreboard slots, but the kbase
 submission path waited on all sixteen slots. The unsupported bits make
