@@ -481,3 +481,5 @@ while read -r name url rev; do
 done <<< "$SOURCES"
 finished=1
 exit $status
+
+# Trigger CI to collect patch round-trip diagnostics.
