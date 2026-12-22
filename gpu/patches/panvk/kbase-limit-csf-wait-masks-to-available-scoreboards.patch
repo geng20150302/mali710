@@ -1,0 +1,42 @@
+From 7a0f0d8d5e8a4b2f9d3c7e1a6b5c4d3e2f1a0b9c Mon Sep 17 00:00:00 2001
+From: iDroid <idroid@localhost>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] kbase: limit CSF wait masks to available scoreboards
+
+Mali-G710 (CSF v10) exposes eight scoreboard slots, but the kbase
+submission path waited on all sixteen slots. The unsupported bits make
+the command stream raise CS_INVALID_INSTRUCTION (0x49) on first submit.
+
+Use the scoreboard count read from CS_FEATURES for both the cache-flush
+completion and submission completion waits. This keeps the mask valid
+across CSF generations instead of hard-coding the G710 value.
+
+---
+ src/panfrost/lib/kmod/kbase_kmod.c | 5 ++++-
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -3151,6 +3151,7 @@ pan_kmod_kbase_csf_submit(struct pan_kmod_kbase_csf_group *g,
+ {
+    struct kbase_kmod_dev *kdev = g->kdev;
+    struct kbase_csf_dev *c = kdev->csfq;
++   const uint64_t scoreboard_mask = BITFIELD_MASK(kdev->csif.scoreboard_slot_count);
+    const unsigned K = kdev->csif.cs_reg_count - 4;
+    const uint64_t A = (uint64_t)K, V = (uint64_t)K + 2;
+ 
+@@ -3228,9 +3229,9 @@ pan_kmod_kbase_csf_submit(struct pan_kmod_kbase_csf_group *g,
+       if (!kbase_csf_ring_reserve(g, r, 16 * 8))
+          return 0;
+       kbase_csf_emit(r, cs_ins(CS_OP_MOVE32, V << 48));
+       kbase_csf_emit(r, cs_ins(CS_OP_FLUSH_CACHE2,
+-                               (V << 40) | (0xffffull << 16) | (1u << 4) | 1u)); /* clean */
+-      kbase_csf_emit(r, cs_ins(CS_OP_WAIT, 0xffffull << 16));
++                               (V << 40) | (scoreboard_mask << 16) | (1u << 4) | 1u)); /* clean */
++      kbase_csf_emit(r, cs_ins(CS_OP_WAIT, scoreboard_mask << 16));
+       kbase_csf_emit(r, cs_ins(CS_OP_ERROR_BARRIER, 0));
+       kbase_csf_emit(r, cs_ins(CS_OP_MOVE48, (A << 48) | (g->seq_va + q * 64)));
+       kbase_csf_emit(r, cs_ins(CS_OP_MOVE48, (V << 48) | 1));
+-- 
+2.47.1
