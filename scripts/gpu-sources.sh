@@ -30,6 +30,21 @@
 # to change a patch, move to a newer upstream commit and send a patch upstream.
 set -eu
 . "$(dirname "$0")/../gpu/env.sh"
+# Bound network operations and retry transient transport failures.
+fetch_retry() {
+    local attempt=1
+    while [ "$attempt" -le 3 ]; do
+        echo "Fetching $name ($rev), attempt $attempt/3" >&2
+        if timeout 600 git -C "$dir" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 fetch -q --depth 1 origin "$rev"; then
+            return 0
+        fi
+        [ "$attempt" -lt 3 ] || break
+        sleep $((attempt * 10))
+        attempt=$((attempt + 1))
+    done
+    echo "Failed to fetch $name at $rev" >&2
+    return 1
+}
 SOURCES=$(grep -v -e '^#' -e '^$' "$REPO/gpu/sources.lock")
 save=
 if [ "${1:-}" = save ]; then save=1 && shift; fi
@@ -263,7 +278,7 @@ apply() {
         patches+=("$p/$entry")
     done < "$tmp/apply-series"
     git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null ||
-        git -C "$dir" fetch -q --depth 1 origin "$rev" || return 1
+        fetch_retry || return 1
     git -C "$dir" checkout -q -B idroid "$rev" || return 1
     if [ -f "$dir/.gitmodules" ]; then
         git -C "$dir" submodule update -q --init --depth 1 || return 1
@@ -388,7 +403,7 @@ while read -r name url rev; do
         mkdir -p "$dir"
         git -C "$dir" init -q
         git -C "$dir" remote add origin "$url"
-        git -C "$dir" fetch -q --depth 1 origin "$rev"
+        fetch_retry
         if [ -d "$p" ]; then
             if apply "$name" "$dir" "$rev"; then
                 echo "$name: $rev with gpu/patches/$name, in $dir"
