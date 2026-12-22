@@ -1,5 +1,6 @@
 name: Build iDroid PanVK APK
 # Revalidate PanVK patch hunks against the pinned upstream source.
+# Trigger a baseline build for validation.
 on:
   workflow_dispatch:
   push:
