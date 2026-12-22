@@ -28,13 +28,34 @@ jobs:
         with:
           packages: 'platform-tools'
 
+      - name: Extract iDroid source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source
+          unzip -q iDroid-RC4-actions-with-NOTICES.zip -d source
+
+          echo "Extracted Gradle files:"
+          find source -type f \( \
+            -name gradlew -o \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) -print
+
       - name: Locate Gradle wrapper
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          wrapper=$(find . -name gradlew -type f | sort | head -n 1)
-          test -n "$wrapper" || { echo "Gradle wrapper not found"; exit 1; }
+
+          wrapper=$(find source -type f -name gradlew | sort | head -n 1)
+
+          if [ -z "$wrapper" ]; then
+            echo "Gradle wrapper not found in extracted source"
+            exit 1
+          fi
+
+          echo "Found wrapper: $wrapper"
           echo "dir=$(dirname "$wrapper")" >> "$GITHUB_OUTPUT"
 
       - name: Build debug APK
@@ -49,5 +70,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: iDroid-debug-APK
-          path: '**/build/outputs/apk/**/*.apk'
+          path: 'source/**/build/outputs/apk/**/*.apk'
           if-no-files-found: error
