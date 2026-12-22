@@ -54,7 +54,14 @@ plain() {
 }
 # A patch without what follows a hunk's line numbers: the name of the function it is in, which
 # depends on the git that wrote it (its diff drivers), not on the change.
-hunks() { sed 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'; }
+# Compare the actual patch changes, not format-patch metadata or hunk layout.
+# Reject empty/non-patch input rather than treating two empty IDs as equal.
+hunks() {
+    local id
+    id=$(plain patch-id --stable | awk 'NR == 1 { print $1 } END { if (NR != 1) exit 1 }') || return 1
+    [ -n "$id" ] || return 1
+    printf '%s\n' "$id"
+}
 # has_patches DIR: succeeds if DIR contains at least one *.patch entry (including dotfiles/symlinks).
 has_patches() {
     local f
