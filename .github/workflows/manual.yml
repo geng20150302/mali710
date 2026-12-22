@@ -1,5 +1,5 @@
 name: Build iDroid PanVK APK
-# Build after the PanVK patch filename and series manifest were synchronized.
+# Revalidate PanVK patch hunks against the pinned upstream source.
 on:
   workflow_dispatch:
   push:
