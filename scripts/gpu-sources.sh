@@ -297,6 +297,16 @@ apply() {
     rm -rf "$tmp/applied"
     series "$dir" "$tmp/applied" || return 1
     if ! same "$tmp/applied" "$p"; then
+        echo "$name: patch comparison diagnostics:" >&2
+        diff -u "$p/series" "$tmp/applied/series" >&2 || true
+        for entry in "$p"/*.patch; do
+            [ -f "$entry" ] || continue
+            if [ -f "$tmp/applied/${entry##*/}" ]; then
+                diff -u <(hunks < "$entry") <(hunks < "$tmp/applied/${entry##*/}") >&2 || true
+            else
+                echo "missing generated patch: ${entry##*/}" >&2
+            fi
+        done
         git -C "$dir" update-ref -d refs/idroid/applied
         echo "$name: gpu/patches/$name applied to ${rev:0:7} does not read as it is written (the commit"
         echo "  holds a patch already, or one was edited by hand): gpu-sources.sh save writes it as applied"
