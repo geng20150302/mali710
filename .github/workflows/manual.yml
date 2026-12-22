@@ -1,6 +1,9 @@
 name: Build iDroid PanVK APK
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/manual.yml'
 permissions:
   contents: read
 jobs:
