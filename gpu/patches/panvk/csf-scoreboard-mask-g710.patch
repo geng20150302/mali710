@@ -13,7 +13,7 @@ across CSF generations instead of hard-coding the G710 value.
 
 ---
  src/panfrost/lib/kmod/kbase_kmod.c | 5 ++++-
- 1 file changed, 4 insertions(+), 1 deletion(-)
+ 1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
 --- a/src/panfrost/lib/kmod/kbase_kmod.c
