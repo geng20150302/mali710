@@ -1,5 +1,5 @@
 name: Build iDroid PanVK APK
-# Rebuild after validating the canonical git-format-patch scoreboard-mask series.
+# Build after matching the PanVK patch filename to its generated series slug.
 on:
   workflow_dispatch:
   push:
