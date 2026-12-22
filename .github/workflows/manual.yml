@@ -1,4 +1,5 @@
 name: Build iDroid PanVK APK
+# Rebuild after the Mali-G710 CSF scoreboard-mask compatibility patch.
 on:
   workflow_dispatch:
   push:
