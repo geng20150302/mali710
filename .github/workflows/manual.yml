@@ -1,74 +1,99 @@
-name: Build iDroid APK
-
+name: Build iDroid PanVK APK
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/manual.yml'
-
 permissions:
   contents: read
-
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  linux-gpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
-
-      - name: Extract iDroid source
-        shell: bash
+          packages: 'platform-tools platforms;android-37 build-tools;37.0.0 ndk;29.0.14206865'
+      - name: Install Linux build dependencies
         run: |
-          set -euo pipefail
-          mkdir -p source
-          unzip -q iDroid-RC4-actions-with-NOTICES.zip -d source
-
-          echo "Extracted Gradle files:"
-          find source -type f \( \
-            -name gradlew -o \
-            -name settings.gradle -o \
-            -name settings.gradle.kts \
-          \) -print
-
-      - name: Locate Gradle wrapper
-        id: locate
-        shell: bash
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config git python3 python3-mako python3-packaging python3-yaml python3-pip python3-venv flex bison glslang-tools spirv-tools clang llvm libclc libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev libx11-dev libxcb1-dev zip unzip
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install 'meson>=1.4' mako packaging pyyaml
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Fetch GPU sources
+        run: scripts/gpu-sources.sh
+      - name: Install pinned Rust toolchain and Android target
         run: |
-          set -euo pipefail
-
-          wrapper=$(find source -type f -name gradlew | sort | head -n 1)
-
-          if [ -z "$wrapper" ]; then
-            echo "Gradle wrapper not found in extracted source"
-            exit 1
-          fi
-
-          echo "Found wrapper: $wrapper"
-          echo "dir=$(dirname "$wrapper")" >> "$GITHUB_OUTPUT"
-
-      - name: Build debug APK
-        working-directory: ${{ steps.locate.outputs.dir }}
-        shell: bash
+          cd work/src/reims-vgpu
+          rustup show
+          rustup target add aarch64-linux-android
+      - name: Build Android GPU stack
         run: |
-          set -euo pipefail
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          scripts/build-gpu.sh lib host driver
+          test -s build/gpu/driver/libvulkan_panfrost.so
+          test -s build/gpu/driver/LICENSES.txt
+          test -x build/gpu/host/bin/gpu-host
+      - uses: actions/upload-artifact@v4
         with:
-          name: iDroid-debug-APK
-          path: 'source/**/build/outputs/apk/**/*.apk'
+          name: android-gpu
+          path: |
+            build/gpu/dist
+            build/gpu/host
+            build/gpu/driver
+          if-no-files-found: error
+          retention-days: 7
+  macos-apk:
+    needs: linux-gpu
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;37.0.0 ndk;29.0.14206865'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.0'
+          cache: false
+      - name: Set Android environment
+        run: echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-gpu
+          path: build/gpu
+      - name: Fetch Metal bundle sources
+        run: scripts/gpu-sources.sh reims-vgpu metal2vulkan
+      - name: Build Metal bundle
+        run: scripts/build-gpu.sh bundle
+      - name: Build Android core and guest components
+        run: |
+          scripts/build.sh
+          scripts/build-camera.sh
+          scripts/build-audio.sh
+          scripts/build-dns.sh
+          scripts/build-installer.sh
+          scripts/build-location.sh
+      - name: Package APK
+        run: |
+          scripts/build-apk.sh
+          test -s build/apk/idroid.apk
+          unzip -l build/apk/idroid.apk | grep -E 'libvulkan_panfrost.so|libgpuhost.so|NOTICES.txt'
+          unzip -l build/apk/idroid.apk | grep -q libvulkan_panfrost.so
+          unzip -l build/apk/idroid.apk | grep -q libgpuhost.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-PanVK-APK
+          path: build/apk/idroid.apk
           if-no-files-found: error
