@@ -102,3 +102,5 @@ jobs:
           name: iDroid-PanVK-APK
           path: build/apk/idroid.apk
           if-no-files-found: error
+
+# Rebuild after portable source fetch timeout fix.
