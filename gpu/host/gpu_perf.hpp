@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The host's frame threads retain Android's normal scheduler priority and CPU affinity. For
-// experimental drivers, forcing render priority and pinning every frame worker to performance
-// cores can increase sustained power and heat without fixing a GPU-bound frame. The optional ADPF
-// session is FrameHint's (frame_hint.hpp), which measures each frame from swap to picture.
+// The big.LITTLE placement of the host's frame threads: a thread that wakes for every frame gets
+// render priority, and on a heterogeneous CPU the performance cores. The ADPF session those
+// threads report their frames to is FrameHint's (frame_hint.hpp), which keeps the process's one
+// session and times each frame from the compositor's swap to the window's picture.
 //
-// CPU topology is still read for diagnostics, but this build deliberately does not pin frame
-// workers to a performance-core subset. Two things about that reading decide whether the
+// The P set is read from the CPU's cpufreq policies: the CPUs of the policies whose top frequency
+// is not within a twentieth of the slowest cluster's are the performance cores, and they are the
+// ones the frame threads are pinned to. Two things about that reading decide whether the
 // placement happens at all, and both are silent when they go wrong (the first version of this
 // logged nothing):
 //
@@ -224,9 +225,11 @@ class GpuPerf {
   };
 
   // `say` writes a line of the host's log.
-  explicit GpuPerf(void (*say)(const char* fmt, ...)) : say_(say) { defaults(); }
+  explicit GpuPerf(void (*say)(const char* fmt, ...), bool balanced = false)
+      : say_(say), balanced_(balanced) { defaults(); }
   // A test's: the CPU and the process as `seams` gives them.
-  GpuPerf(void (*say)(const char* fmt, ...), const Seams& seams) : say_(say), seams_(seams) {}
+  GpuPerf(void (*say)(const char* fmt, ...), const Seams& seams)
+      : say_(say), seams_(seams) {}
 
   // The plan, once: logs how the CPU's clusters were read, or why there is no placement.
   void init() {
@@ -305,7 +308,8 @@ class GpuPerf {
         auto it = boosted_.find(t.tid);
         if (it != boosted_.end() && it->second == t.comm && affinity_intact_locked(t.tid)) continue;
         Refusal refused;
-        if (boost_tid_locked(t.tid, 0, false, &refused, &t.comm)) {
+        if (balanced_ ? boost_tid_locked(t.tid, 0, false, &refused, &t.comm)
+                      : boost_tid_locked(t.tid, -8, true, &refused, &t.comm)) {
           boosted_[t.tid] = t.comm;
         } else if (refused.refused) {
           note_refusal(t.tid, t.comm, refused);
@@ -359,7 +363,8 @@ class GpuPerf {
     auto it = boosted_.find(tid);
     if (it != boosted_.end() && it->second == comm && affinity_intact_locked(tid)) return true;
     Refusal refused;
-    if (boost_tid_locked(tid, 0, false, &refused, &comm)) {
+    if (balanced_ ? boost_tid_locked(tid, 0, false, &refused, &comm)
+                  : boost_tid_locked(tid, -8, true, &refused, &comm)) {
       boosted_[tid] = comm;
       return true;
     }
@@ -427,9 +432,7 @@ class GpuPerf {
     const bool restore =
         pin_p && !plan_.has_p_cores && !last_allowed_.empty() && !affinity_intact_locked(tid);
     Refusal r;
-    // A zero value is the balanced frame-thread policy: leave the thread's existing nice
-    // unchanged rather than trying to raise a caller's priority or undo an inherited nice value.
-    if (nice_val != 0 && seams_.set_nice(tid, nice_val) != 0) {
+    if (seams_.set_nice(tid, nice_val) != 0) {
       r.refused = true;
       r.error = errno;
     }
@@ -545,8 +548,12 @@ class GpuPerf {
         say_("the CPU placement: %s", plan_.why.c_str());
       } else {
         std::string cpus = format_cpus(plan_.cpus);
-        say_("the CPU placement: %s; balanced mode leaves frame-thread priority and affinity to Android",
-             plan_.why.c_str());
+        if (balanced_)
+          say_("the CPU placement: %s; balanced mode leaves frame-thread priority and affinity to Android",
+               plan_.why.c_str());
+        else
+          say_("the CPU placement: %s; the frame threads get nice -8 on cpu %s", plan_.why.c_str(),
+               cpus.c_str());
       }
     }
     return was_planned;
@@ -701,6 +708,7 @@ class GpuPerf {
   static std::chrono::steady_clock::time_point steady_now() { return std::chrono::steady_clock::now(); }
 
   void (*say_)(const char* fmt, ...) = nullptr;
+  bool balanced_ = false;
   Seams seams_{};
   std::mutex lock_;  // one look at /proc at a time
   GpuPlan plan_{};
@@ -712,8 +720,7 @@ class GpuPerf {
   std::atomic<bool> pending_scan_{false};
   int nice_refusals_ = 0;      // under lock: what a refusal of each call has said, three times each
   int affinity_refusals_ = 0;
-  // Under lock: each frame thread already reconciled with the balanced policy, by the name it had:
-  // a thread whose TID
+  // Under lock: each thread already given render priority, by the name it had: a thread whose TID
   // the kernel gives to another is not mistaken for the one that had it.
   std::unordered_map<int32_t, std::string> boosted_;
   // Under lock: each background compile thread already given kCompileNice, by name.
