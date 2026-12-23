@@ -35,7 +35,9 @@ fetch_retry() {
     local attempt=1
     while [ "$attempt" -le 3 ]; do
         echo "Fetching $name ($rev), attempt $attempt/3" >&2
-        if timeout 600 git -C "$dir" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 fetch -q --depth 1 origin "$rev"; then
+        # GNU timeout is not installed on stock macOS runners. Perl's alarm
+        # survives exec and provides the same bounded fetch on Linux and macOS.
+        if perl -e 'alarm 600; exec @ARGV or die "exec: $!"' -- git -C "$dir" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 fetch -q --depth 1 origin "$rev"; then
             return 0
         fi
         [ "$attempt" -lt 3 ] || break
