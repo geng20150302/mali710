@@ -205,7 +205,7 @@ void test_log_once() {
   perf.init();
   check(logged("the CPU placement: the P set is 6 of the 8 CPUs that may run") == 1,
         "the plan is logged once");
-  check(logged("nice 0 on cpu 0-5") == 1, "with the CPUs the frame threads are pinned to");
+  check(logged("nice -8 on cpu 0-5") == 1, "with the CPUs the frame threads are pinned to");
   check(perf.has_p_cores() && joined(perf.p_cpus()) == "0,1,2,3,4,5", "and kept");
 
   Fake symmetric;
@@ -225,15 +225,15 @@ void test_boost_tid() {
   fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
   GpuPerf perf(seam_say, test_seams());
   perf.init();
-  check(perf.boost_tid(101, 0, true), "a thread takes the placement");
-  check(fake.nices == std::vector<std::pair<int32_t, int>>({{101, 0}}), "its default priority");
-  check(fake.pins.empty() && joined(fake.pins[0].second) == "0,1,2,3,4,5",
-        "and no performance-core affinity");
-  check(perf.boost_tid(102, 0, false), "no pin is asked for on a thread that runs anywhere");
-  check(fake.pins.empty(), "and none is set");
+  check(perf.boost_tid(101, -8, true), "a thread takes the placement");
+  check(fake.nices == std::vector<std::pair<int32_t, int>>({{101, -8}}), "its render priority");
+  check(fake.pins.size() == 1 && joined(fake.pins[0].second) == "0,1,2,3,4,5",
+        "and the six performance CPUs");
+  check(perf.boost_tid(102, -8, false), "no pin is asked for on a thread that runs anywhere");
+  check(fake.pins.size() == 1, "and none is set");
   fake.refuse_cpus = true;
-  check(!perf.boost_tid(103, 0, true), "a refused affinity is no placement");
-  check(fake.nices.size() == 3, "though the default priority was taken");
+  check(!perf.boost_tid(103, -8, true), "a refused affinity is no placement");
+  check(fake.nices.size() == 3, "though the render priority was taken");
 }
 
 void test_placement_scan() {
@@ -261,9 +261,9 @@ void test_placement_scan() {
         "in the order they are listed");
   int niced = 0;
   for (const auto& n : fake.nices)
-    if (n.second == 0) ++niced;
-  check(niced == 5, "each gets the default priority");
-  check(fake.pins.empty(), "each is left on Android's default CPU affinity");
+    if (n.second == -8) ++niced;
+  check(niced == 5, "each gets the render priority");
+  check(fake.pins.size() == 5, "each is pinned to the P set");
 
   // Within 500 ms the scan waits; a QueueCreate burst calls this per queue.
   fake.now += std::chrono::milliseconds(499);
@@ -321,10 +321,10 @@ void test_late_frame_workers() {
   check(perf.refresh_due(0), "fast pictures request a scan even without swap timing");
   check(fake.scans == 1, "the present thread does not scan");
   perf.apply_placement();
-  check(fake.scans == 2 && fake.nices.size() == 4 && fake.pins.empty() &&
-            fake.nices[1] == std::make_pair(102, 0) && fake.nices[2] == std::make_pair(103, 0) &&
+  check(fake.scans == 2 && fake.nices.size() == 4 && fake.pins.size() == 3 &&
+            fake.nices[1] == std::make_pair(102, -8) && fake.nices[2] == std::make_pair(103, -8) &&
             fake.nices[3] == std::make_pair(104, GpuPerf::kCompileNice),
-        "late ring and lane workers get default priority, the compiler gets background priority unpinned");
+        "late ring and lane workers get render priority, the compiler gets background priority unpinned");
 
   fake.threads[1] = {105, "rvg-ring0-0"};
   requests = 0;
@@ -366,7 +366,7 @@ void test_slow_frame_workers() {
     check(requests == 1, "a sustained slow animation requests a background scan");
     if (requests) perf.apply_placement();
     check(!fake.nices.empty() && !fake.pins.empty() &&
-              fake.nices.back() == std::make_pair(fake.threads[0].tid, 0) &&
+              fake.nices.back() == std::make_pair(fake.threads[0].tid, -8) &&
               fake.pins.back().first == fake.threads[0].tid,
           "the listener places the replacement lane during slow rendering");
   }
@@ -395,13 +395,13 @@ void test_service_thread_placement_after_rename() {
   check(perf.place_thread(101, "gpu-service"),
         "the service thread places itself directly after the rename");
   check(fake.scans == 1, "without waiting for another full scan");
-  check(fake.nices == std::vector<std::pair<int32_t, int>>({{101, 0}}),
-        "with the default priority");
-  check(fake.pins.empty() && fake.pins[0].first == 101 &&
+  check(fake.nices == std::vector<std::pair<int32_t, int>>({{101, -8}}),
+        "with the render priority");
+  check(fake.pins.size() == 1 && fake.pins[0].first == 101 &&
             joined(fake.pins[0].second) == "0,1,2,3,4,5",
         "and the performance CPUs");
   check(perf.place_thread(101, "gpu-service") && fake.nices.size() == 1 &&
-            fake.pins.empty(),
+            fake.pins.size() == 1,
         "placing the recorded service thread again is a no-op");
   fake.now += std::chrono::milliseconds(499);
   perf.apply_placement();
@@ -439,7 +439,7 @@ void test_refusal_log() {
   check(fake.nices.size() == 7, "a thread that takes the placement is not asked again");
 }
 
-// The two calls refuse for different reasons: a process whose ceiling rejects the default priority
+// The two calls refuse for different reasons: a process whose ceiling rejects the render priority
 // is no reason for the affinity's refusal to go unsaid.
 void test_refusal_budgets() {
   {
@@ -455,8 +455,8 @@ void test_refusal_budgets() {
       fake.now += std::chrono::milliseconds(500);
       perf.apply_placement();
     }
-    check(logged("the default priority for reims-vgpu.wind (1) on tid 101 was refused") == 3,
-          "a refused default priority is logged three times");
+    check(logged("the render priority for reims-vgpu.wind (1) on tid 101 was refused") == 3,
+          "a refused render priority is logged three times");
     check(logged("the affinity for") == 0, "and the affinity is not blamed for it");
   }
   {
@@ -496,7 +496,7 @@ void test_refusal_budgets() {
       fake.now += std::chrono::milliseconds(500);
       perf.apply_placement();
     }
-    check(logged("the default priority for") == 3, "three lines for the priority");
+    check(logged("the render priority for") == 3, "three lines for the priority");
     check(logged("the affinity for") == 3, "and three more for the affinity");
   }
 }
@@ -530,8 +530,8 @@ void test_no_plan_no_scan() {
   perf.init();
   fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(1));
   perf.apply_placement();
-  check(fake.nices.size() == 1 && fake.nices[0].second == 0,
-        "a symmetric CPU still gets its frame threads the default priority");
+  check(fake.nices.size() == 1 && fake.nices[0].second == -8,
+        "a symmetric CPU still gets its frame threads the render priority");
   check(fake.pins.empty(), "and no affinity, a pin to every CPU being none");
 }
 
@@ -639,7 +639,7 @@ void test_dynamic_replan_and_cpuset_reset() {
   fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(10));
   perf.apply_placement();
   check(fake.nices.size() == 2 && fake.pins.empty(),
-        "frame threads still get default priority without pinning in background cpuset");
+        "frame threads still get render priority without pinning in background cpuset");
 
   // Foreground resume narrows cpuset to P cores 4-9 within 500 ms: replans immediately and pins.
   fake.allowed = {4, 5, 6, 7, 8, 9};
@@ -656,7 +656,7 @@ void test_dynamic_replan_and_cpuset_reset() {
   fake.affinities[101] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
   fake.now += std::chrono::milliseconds(500);
   perf.apply_placement();
-  check(fake.pins.empty() && fake.pins.back().first == 101 &&
+  check(fake.pins.size() == 3 && fake.pins.back().first == 101 &&
             joined(fake.pins.back().second) == "4,5,6,7,8,9",
         "affinity drift after a cpuset reset re-pins the drifted thread without touching intact ones");
 }
@@ -759,7 +759,7 @@ void test_mt6991_cpuset_and_hotplug() {
               joined(fake.affinities[102]) == "0,1,2,3,4,5",
           "previously pinned frame threads are unpinned onto 0-5");
 
-    // A late thread spawning while unpinned gets default priority only and no set_cpus call.
+    // A late thread spawning while unpinned gets render priority only and no set_cpus call.
     const size_t pins_before = fake.pins.size();
     fake.threads.push_back({103, "m2v-submit"});
     fake.now += std::chrono::milliseconds(500);
@@ -842,7 +842,7 @@ void test_small_pcore_topologies_stay_unpinned() {
   perf.init();
   perf.apply_placement();
   check(!perf.has_p_cores() && fake.nices.size() == 1 && fake.pins.empty(),
-        "3P+5E gets default priority with zero affinity pins");
+        "3P+5E gets render priority with zero affinity pins");
 }
 
 void test_staged_cpu_recovery_while_unpinned() {
@@ -892,7 +892,7 @@ void test_staged_cpu_recovery_while_unpinned() {
   fake.now += std::chrono::milliseconds(500);
   perf.apply_placement();
   check(perf.place_thread(101, "reims-vgpu.wind"), "steady place_thread at 0-5 succeeds");
-  check(perf.boost_tid(102, 0, true), "steady boost_tid at 0-5 succeeds");
+  check(perf.boost_tid(102, -8, true), "steady boost_tid at 0-5 succeeds");
   check(fake.pins.size() == pins_at_0_5,
         "steady 0-5 makes zero extra set_cpus calls across scan, place_thread, and boost_tid");
 
@@ -960,7 +960,7 @@ void test_boost_tid_serialized_with_scan() {
     perf.apply_placement();
     active_perf = &perf;
     raced_scan_attempted = false;
-    check(perf.boost_tid(104, 0, true), "direct boost_tid pins display-link-rx under lock");
+    check(perf.boost_tid(104, -8, true), "direct boost_tid pins display-link-rx under lock");
     active_perf = nullptr;
     check(raced_scan_attempted && fake.scans == 1 && perf.has_pending_scan(),
           "apply_placement racing with boost_tid defers cleanly instead of interleaving");
@@ -1049,7 +1049,7 @@ void test_boost_tid_serialized_with_scan() {
     };
     std::thread booster([&]() {
       for (int i = 0; i < 200; ++i) {
-        perf.boost_tid(104, 0, true);
+        perf.boost_tid(104, -8, true);
       }
     });
     std::thread scanner([&]() {
@@ -1098,7 +1098,7 @@ void test_managed_affinity_recycled_tids_and_client_rename() {
     GpuPerf perf(seam_say, test_seams());
     perf.init();
     perf.apply_placement();
-    check(perf.boost_tid(105, 0, true), "direct boost_tid pins tid 105 at 0-6");
+    check(perf.boost_tid(105, -8, true), "direct boost_tid pins tid 105 at 0-6");
 
     // Both 101 and 105 exit and are recycled as non-frame threads right as allowed shrinks to 0-4
     // (which clears boosted_, while 105 was never in boosted_).
@@ -1179,7 +1179,7 @@ void test_managed_affinity_recycled_tids_and_client_rename() {
     perf.apply_placement();
     check(joined(fake.affinities[104]) == "0,1,2,3,4", "gpu-client-0 restores to 0-4");
     fake.threads[0].comm = "display-link-rx";
-    check(perf.boost_tid(104, 0, true), "in-place rename to display-link-rx calls boost_tid at 0-4");
+    check(perf.boost_tid(104, -8, true), "in-place rename to display-link-rx calls boost_tid at 0-4");
     fake.allowed = {0, 1, 2, 3, 4, 5};
     fake.now += std::chrono::milliseconds(100);
     perf.apply_placement();
@@ -1197,7 +1197,7 @@ void test_managed_affinity_recycled_tids_and_client_rename() {
     perf.init();
     check(perf.place_thread(104, "gpu-client-0"), "gpu-client-0 placed at 0-6");
     fake.threads[0].comm = "display-link-rx";
-    check(perf.boost_tid(104, 0, true) && joined(fake.affinities[104]) == "4,5,6",
+    check(perf.boost_tid(104, -8, true) && joined(fake.affinities[104]) == "4,5,6",
           "in-place rename to display-link-rx at 0-6 stays pinned to 4-6");
 
     // Shrink 0-6 -> 0-4 and expand 0-4 -> 0-5 after the 0-6 rename.
@@ -1219,30 +1219,30 @@ void test_compile_thread_deprioritized() {
   Fake fake;
   g = &fake;
   // Two-prime-core SoC (e.g. SM8750: 6x 3.53 GHz + 2x 4.47 GHz): no P-core pinning, but frame
-  // threads still get nice 0 and compile workers get nice +4 without pinning.
+  // threads still get nice -8 and compile workers get nice +4 without pinning.
   fake.policies = {{3532800, {0, 1, 2, 3, 4, 5}}, {4473600, {6, 7}}};
   fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
   fake.threads = {{201, "m2v-submit"}, {202, "rvg-compile-0"}, {203, "rvg-compile-5"},
                   {204, "reims-vgpu.grap"}, {205, "rvg-views-age"}};
   GpuPerf perf(seam_say, test_seams());
   perf.init();
-  check(!perf.has_p_cores(), "2-of0 prime cluster disables P-core pinning");
+  check(!perf.has_p_cores(), "2-of-8 prime cluster disables P-core pinning");
   fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(30));
   perf.apply_placement();
   check(fake.pins.empty(), "neither frame nor compile threads are pinned on 2-prime SoC");
   check(fake.nices == std::vector<std::pair<int32_t, int>>({
-                          {201, 0},
+                          {201, -8},
                           {202, GpuPerf::kCompileNice},
                           {203, GpuPerf::kCompileNice},
                       }),
-        "rvg-compile-* get nice +4, frame threads get nice 0, ambiguous reims-vgpu.grap and age timers stay untouched");
+        "rvg-compile-* get nice +4, frame threads get nice -8, ambiguous reims-vgpu.grap and age timers stay untouched");
   // Next scan does not re-apply nice to unchanged compile threads, and a worker initially seen as
-  // ambiguous reims-vgpu.grap gets default priority once renamed to rvg-lane-0.
+  // ambiguous reims-vgpu.grap gets render priority once renamed to rvg-lane-0.
   fake.threads[3].comm = "rvg-lane-0";
   fake.now += std::chrono::milliseconds(500);
   perf.apply_placement();
-  check(fake.nices.size() == 4 && fake.nices.back() == std::make_pair(204, 0),
-        "renamed rvg-lane-0 gets default priority and unchanged compile threads are not re-niced");
+  check(fake.nices.size() == 4 && fake.nices.back() == std::make_pair(204, -8),
+        "renamed rvg-lane-0 gets render priority and unchanged compile threads are not re-niced");
 }
 
 void test_compile_thread_refusal() {
