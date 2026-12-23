@@ -1215,6 +1215,25 @@ void test_managed_affinity_recycled_tids_and_client_rename() {
   }
 }
 
+void test_balanced_cpu_mode() {
+  Fake fake;
+  g = &fake;
+  fake.policies = sm8735();
+  fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
+  fake.threads = {{401, "m2v-submit"}, {402, "rvg-compile-0"}};
+  GpuPerf perf(seam_say, true);
+  perf.init();
+  fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(50));
+  perf.apply_placement();
+  check(fake.pins.empty(), "balanced mode never pins frame workers to performance cores");
+  check(fake.nices == std::vector<std::pair<int32_t, int>>({{402, GpuPerf::kCompileNice}}),
+        "balanced mode leaves frame priority unchanged but still deprioritizes shader compiles");
+  check(logged("balanced mode leaves frame-thread priority and affinity to Android") == 1,
+        "balanced mode is explicit in the host log");
+  check(perf.place_thread(403, "gpu-service") && fake.pins.empty() && fake.nices.size() == 1,
+        "a late service thread also keeps Android's default scheduling");
+}
+
 void test_compile_thread_deprioritized() {
   Fake fake;
   g = &fake;
@@ -1299,6 +1318,7 @@ int main() {
   test_staged_cpu_recovery_while_unpinned();
   test_boost_tid_serialized_with_scan();
   test_managed_affinity_recycled_tids_and_client_rename();
+  test_balanced_cpu_mode();
   test_compile_thread_deprioritized();
   test_compile_thread_refusal();
   printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
