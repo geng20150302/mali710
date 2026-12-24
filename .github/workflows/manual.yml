@@ -83,7 +83,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config git python3 python3-mako python3-packaging python3-yaml python3-pip python3-venv flex bison glslang-tools spirv-tools clang llvm libclc-18-dev llvm-spirv-18 libllvmspirvlib-18-dev libclang-18-dev libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev libx11-dev libxcb1-dev zip unzip
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config git python3 python3-mako python3-packaging python3-yaml python3-pip python3-venv flex bison glslang-tools spirv-tools clang-20 llvm-20-dev libclc-20-dev libllvmspirvlib-20-dev libclang-20-dev libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev libx11-dev libxcb1-dev zip unzip
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install 'meson>=1.4' mako packaging pyyaml
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
@@ -95,6 +95,13 @@ jobs:
           cd work/src/reims-vgpu
           rustup show
           rustup target add aarch64-linux-android
+      - name: Select matching LLVM 20 toolchain
+        run: |
+          LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
+          test -x "$LLVM_CONFIG"
+          sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
+          echo "CC=clang-20" >> "$GITHUB_ENV"
+          echo "CXX=clang++-20" >> "$GITHUB_ENV"
       - name: Build Android GPU stack
         run: |
           scripts/build-gpu.sh lib host driver
@@ -128,7 +135,7 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865'
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.0'
+          go-version-file: tools/fwprep/go.mod
           cache: false
       - name: Set Android environment
         run: echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
@@ -145,16 +152,29 @@ jobs:
           scripts/build.sh
           scripts/build-camera.sh
           scripts/build-audio.sh
+          scripts/build-airplay.sh
+          scripts/build-gamepad.sh
           scripts/build-dns.sh
           scripts/build-installer.sh
           scripts/build-location.sh
       - name: Package APK
         run: |
-          scripts/build-apk.sh
+          scripts/build-apk.sh | tee build/apk.log
+          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
           test -s build/apk/idroid.apk
-          unzip -l build/apk/idroid.apk | grep -E 'libvulkan_panfrost.so|libgpuhost.so|NOTICES.txt'
-          unzip -l build/apk/idroid.apk | grep -q libvulkan_panfrost.so
-          unzip -l build/apk/idroid.apk | grep -q libgpuhost.so
+          unzip -l build/apk/idroid.apk > build/apk-contents.txt
+          for lib in libidroid_vulkan.so libvulkan_freedreno.so libvulkan_panfrost.so libgpuhost.so; do
+            grep -q "$lib" build/apk-contents.txt || { echo "Missing $lib from APK"; exit 1; }
+          done
+          grep -q 'NOTICES.txt' build/apk-contents.txt
+      - name: GPU driver and thermal diagnostics tests
+        run: |
+          CP="build/apk/classes:$ANDROID_HOME/platforms/android-37.0/android.jar"
+          mkdir -p build/panel-tests
+          for test in GpuDriver ExitArchive ThermalSnapshot; do
+            javac --release 8 -Xlint:-options -cp "$CP" -d build/panel-tests "tests/android/${test}Test.java"
+            java -cp "build/panel-tests:$CP" "dev.idroid.panel.${test}Test"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: iDroid-PanVK-APK
