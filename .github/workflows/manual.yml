@@ -41,6 +41,7 @@ jobs:
           cp -a local-rc4 "$RUNNER_TEMP/preserve/local-rc4"
           cp iDroid-RC4-actions-with-NOTICES.zip "$RUNNER_TEMP/preserve/"
           cp .github/workflows/manual.yml "$RUNNER_TEMP/preserve/manual.yml"
+          cp .github/workflows/test.yml "$RUNNER_TEMP/preserve/test.yml"
       - name: Overlay the complete official v0.12.0 source tree
         run: |
           git remote add upstream https://github.com/tiann/iDroid.git
@@ -54,6 +55,7 @@ jobs:
           cp -a "$RUNNER_TEMP/preserve/local-rc4" .
           cp "$RUNNER_TEMP/preserve/iDroid-RC4-actions-with-NOTICES.zip" .
           cp "$RUNNER_TEMP/preserve/manual.yml" .github/workflows/manual.yml
+          cp "$RUNNER_TEMP/preserve/test.yml" .github/workflows/test.yml
           git add -A
           if git diff --cached --quiet; then
             echo "The branch already contains the official v0.12.0 source tree."
