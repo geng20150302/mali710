@@ -90,6 +90,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install 'meson>=1.4' mako packaging pyyaml
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.12.0-rc4" >> "$GITHUB_ENV"
       - name: Host-side GPU allocator and frame-pacing regression tests
         run: |
           python3 -m unittest discover -s tests/host -p 'test_*.py'
@@ -110,8 +111,12 @@ jobs:
           echo "CXX=clang++-20" >> "$GITHUB_ENV"
       - name: Build Android GPU stack
         run: |
-          scripts/build-gpu.sh lib host driver
+          scripts/build-gpu.sh lib host
+          PANVK="$GITHUB_WORKSPACE/local-rc4/libvulkan_panfrost_rc4.so" \
+          PANVK_NOTICES="$GITHUB_WORKSPACE/local-rc4/NOTICES.txt" \
+            scripts/build-gpu.sh driver
           test -s build/gpu/driver/libvulkan_panfrost.so
+          cmp local-rc4/libvulkan_panfrost_rc4.so build/gpu/driver/libvulkan_panfrost.so
           test -s build/gpu/driver/LICENSES.txt
           test -x build/gpu/host/bin/gpu-host
       - uses: actions/upload-artifact@v4
@@ -177,6 +182,7 @@ jobs:
             grep -q "$lib" build/apk-contents.txt || { echo "Missing $lib from APK"; exit 1; }
           done
           grep -q 'NOTICES.txt' build/apk-contents.txt
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so | cmp - local-rc4/libvulkan_panfrost_rc4.so
       - name: GPU driver and thermal diagnostics tests
         run: |
           CP="build/apk/classes:$ANDROID_HOME/platforms/android-37.0/android.jar"
