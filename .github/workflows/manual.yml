@@ -130,6 +130,9 @@ jobs:
           retention-days: 7
   macos-apk:
     needs: linux-gpu
+    # The upstream sync job is intentionally skipped on ordinary pushes/PRs.
+    # Do not let that skipped ancestor suppress APK packaging after linux-gpu succeeds.
+    if: ${{ always() && needs.linux-gpu.result == 'success' }}
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
