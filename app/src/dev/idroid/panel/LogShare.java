@@ -6,6 +6,8 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.os.PowerManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -42,7 +44,7 @@ final class LogShare {
         return archive(LogProvider.dir(c), out -> {
             File home = Kernel.home(c);
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c)
-                    + ThermalSnapshot.describe(new File("/sys"), -1) + "\n"
+                    + ThermalSnapshot.describe(new File("/sys"), thermalStatus(c)) + "\n"
                     + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
                     + "\n\n" + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
@@ -51,6 +53,18 @@ final class LogShare {
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
         });
+    }
+
+    private static int thermalStatus(Context c) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                PowerManager power = c.getSystemService(PowerManager.class);
+                if (power != null) return power.getCurrentThermalStatus();
+            } catch (RuntimeException ignored) {
+                // Failure of the thermal service must not prevent sharing the logs.
+            }
+        }
+        return -1;
     }
 
     private static int thermalStatus(Context c) {
