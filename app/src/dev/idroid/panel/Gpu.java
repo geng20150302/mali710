@@ -20,6 +20,7 @@ import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Hardware rendering (gpu/README.md): the GPU's host, a process of this app beside iOS's.
@@ -31,8 +32,10 @@ import java.util.List;
  */
 final class Gpu {
     private static final String TAG = "iDroid";
-    /** The host's socket, in the abstract namespace: this app's processes alone may connect. */
-    private static final String SOCKET = "@dev.idroid.panel.gpu";
+    // A fresh abstract socket per launch prevents a stale host or probe from colliding with a new boot.
+    static String newSocket(boolean probe) {
+        return (probe ? "@dev.idroid.panel.gpu-probe." : "@dev.idroid.panel.gpu.") + UUID.randomUUID();
+    }
     /** The Metal bundle: the phone's, the watch's, and macOS's (Contents/MacOS layout). */
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
     private static final String WATCH_BUNDLE = "assets/gpu-watch/reims-graphics.bundle/";
@@ -250,11 +253,12 @@ final class Gpu {
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
                 if (a.probe != Probe.SERVICES) Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so");
-                cmd.add(SOCKET);
+                String socket = newSocket(false);
+                cmd.add(socket);
                 long from = log.length();
                 Process p = launch(cmd, dir, log, a.small);
                 // It listens once it has its device: a moment where there is one.
-                if (listens(p, log, from, SOCKET)) {
+                if (listens(p, log, from, socket)) {
                     Probe probe = a.effectiveProbe(policy.device, policy.appsOnly, log, from);
                     Log.i(TAG, "the GPU's host is up (" + a.name() + ", " + probe + ")");
                     remember(c, home, a, !timedOut);
@@ -273,8 +277,8 @@ final class Gpu {
                         }
                     }
                     if (a.probe == Probe.SERVICES)
-                        return serviceOptions(home, true, device == Device.PHONE && enableCamera);
-                    List<String> o = options(c, home, device, a, enableCamera);
+                        return serviceOptions(home, socket, true, device == Device.PHONE && enableCamera);
+                    List<String> o = options(c, home, socket, device, a, enableCamera);
                     if (probe == Probe.APPS) Collections.addAll(o, "--gpu-not", "backboardd");
                     return o;
                 }
@@ -299,9 +303,9 @@ final class Gpu {
         return new File(home, "root/System/Library/MediaCapture/ISP.mediacapture").isFile();
     }
 
-    static List<String> serviceOptions(File home, boolean restricted, boolean enableCamera) {
+    static List<String> serviceOptions(File home, String socket, boolean restricted, boolean enableCamera) {
         List<String> options = new ArrayList<>();
-        Collections.addAll(options, "--gpu", SOCKET);
+        Collections.addAll(options, "--gpu", socket);
         // An earlier boot may have installed the ISP. Leave its files intact.
         // IOKit omits the camera if cameracaptured cannot use the GPU.
         boolean capture = enableCamera && hasCameraProvider(home);
@@ -348,10 +352,11 @@ final class Gpu {
             boolean timedOut = false;
             for (Attempt a : attempts(c, home, policy)) {
                 List<String> cmd = a.command(libs, host, policy.turnip);
-                Collections.addAll(cmd, "-v", SOCKET + "-probe");
+                String socket = newSocket(true);
+                Collections.addAll(cmd, "-v", socket);
                 long from = log.length();
                 Process p = launch(cmd, dir, log, a.small);
-                boolean up = listens(p, log, from, SOCKET + "-probe");
+                boolean up = listens(p, log, from, socket);
                 if (!up && p.isAlive()) timedOut = true;
                 boolean ended = end(p);
                 if (up) {
@@ -741,8 +746,8 @@ final class Gpu {
                 "--system-env", "CA_DISABLE_COMPUTE_DOWNSAMPLE_BLUR=1");
     }
 
-    private static List<String> options(Context c, File home, Device device, Attempt a, boolean enableCamera) {
-        List<String> o = serviceOptions(home, false, enableCamera);
+    private static List<String> options(Context c, File home, String socket, Device device, Attempt a, boolean enableCamera) {
+        List<String> o = serviceOptions(home, socket, false, enableCamera);
         addRenderingEnvironment(o, device, a);
         // iOS draws as often as this screen refreshes, up to the rate the system allows.
         // The fastest advertised mode can be above that (a 165 Hz mode on a panel capped
