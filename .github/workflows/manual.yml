@@ -1,8 +1,5 @@
 name: Build iDroid PanVK APK
 
-concurrency:
-  group: idroid-panvk-${{ github.ref }}
-  cancel-in-progress: true
 on:
   workflow_dispatch:
   pull_request:
@@ -73,7 +70,7 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
   linux-gpu:
     needs: sync-upstream
-    if: ${{ always() && needs.sync-upstream.result != 'failure' && needs.sync-upstream.result != 'cancelled' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Sync upstream iDroid v0.12.0')) }}
+    if: ${{ always() && needs.sync-upstream.result != 'failure' && needs.sync-upstream.result != 'cancelled' && github.event_name != 'pull_request' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Sync upstream iDroid v0.12.0')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
