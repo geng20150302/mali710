@@ -6,8 +6,6 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
-import android.os.PowerManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -42,13 +40,10 @@ final class LogShare {
     /** Writes the archive (on a thread of the caller's: it reads megabytes) and returns it. */
     static File collect(Context c) throws IOException {
         return archive(LogProvider.dir(c), out -> {
-            Device guest = Device.current(c);
-            File home = guest.home(c);
+            File home = Kernel.home(c);
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c)
-                    + ThermalSnapshot.describe(new File("/sys"), thermalStatus(c)) + "\n"
+                    + ThermalSnapshot.describe(new File("/sys"), -1) + "\n"
                     + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
-                    + "\n- GPU driver: " + Gpu.driverSummary(c, home)
-                    + ExitReport.archiveDetail(c, guest.system)
                     + "\n\n" + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
