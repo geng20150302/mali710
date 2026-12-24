@@ -96,7 +96,7 @@ jobs:
           python3 -m unittest discover -s tests/host -p 'test_*.py'
           python3 -m unittest discover -s gpu/perf
       - name: Fetch GPU sources
-        run: scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools mesa
+        run: scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools mesa panvk
       - name: Install pinned Rust toolchain and Android target
         run: |
           cd work/src/reims-vgpu
@@ -112,11 +112,8 @@ jobs:
       - name: Build Android GPU stack
         run: |
           scripts/build-gpu.sh lib host
-          PANVK="$GITHUB_WORKSPACE/local-rc4/libvulkan_panfrost_rc4.so" \
-          PANVK_NOTICES="$GITHUB_WORKSPACE/local-rc4/NOTICES.txt" \
-            scripts/build-gpu.sh driver
+          scripts/build-gpu.sh driver
           test -s build/gpu/driver/libvulkan_panfrost.so
-          cmp local-rc4/libvulkan_panfrost_rc4.so build/gpu/driver/libvulkan_panfrost.so
           test -s build/gpu/driver/LICENSES.txt
           test -x build/gpu/host/bin/gpu-host
       - uses: actions/upload-artifact@v4
@@ -186,7 +183,8 @@ jobs:
             grep -q "$lib" build/apk-contents.txt || { echo "Missing $lib from APK"; exit 1; }
           done
           grep -q 'NOTICES.txt' build/apk-contents.txt
-          unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so | cmp - local-rc4/libvulkan_panfrost_rc4.so
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so > build/apk/panfrost-from-apk.so
+          test -s build/apk/panfrost-from-apk.so
       - name: GPU driver and thermal diagnostics tests
         run: |
           CP="build/apk/classes:$ANDROID_HOME/platforms/android-37.0/android.jar"
