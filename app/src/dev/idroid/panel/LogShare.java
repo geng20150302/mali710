@@ -6,6 +6,8 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.os.PowerManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -40,9 +42,13 @@ final class LogShare {
     /** Writes the archive (on a thread of the caller's: it reads megabytes) and returns it. */
     static File collect(Context c) throws IOException {
         return archive(LogProvider.dir(c), out -> {
-            File home = Kernel.home(c);
+            Device guest = Device.current(c);
+            File home = guest.home(c);
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c)
+                    + ThermalSnapshot.describe(new File("/sys"), thermalStatus(c)) + "\n"
                     + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
+                    + "\n- GPU driver: " + Gpu.driverSummary(c, home)
+                    + ExitReport.archiveDetail(c, guest.system)
                     + "\n\n" + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
@@ -50,6 +56,18 @@ final class LogShare {
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
         });
+    }
+
+    private static int thermalStatus(Context c) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                PowerManager power = c.getSystemService(PowerManager.class);
+                if (power != null) return power.getCurrentThermalStatus();
+            } catch (RuntimeException ignored) {
+                // Failure of the thermal service must not prevent sharing the logs.
+            }
+        }
+        return -1;
     }
 
     // A small, editable alternative to an archive. No logcat, crash reports or file listing.
