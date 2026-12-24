@@ -96,7 +96,7 @@ jobs:
           python3 -m unittest discover -s tests/host -p 'test_*.py'
           python3 -m unittest discover -s gpu/perf
       - name: Fetch GPU sources
-        run: scripts/gpu-sources.sh
+        run: scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools mesa
       - name: Install pinned Rust toolchain and Android target
         run: |
           cd work/src/reims-vgpu
@@ -154,6 +154,7 @@ jobs:
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.12.0-rc4" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: android-gpu
