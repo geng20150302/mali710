@@ -276,19 +276,25 @@ apply() {
         # and one that does not leaves its conflict in the files.
         if ! plain -C "$dir" am -q -3 --keep-cr --committer-date-is-author-date \
             --whitespace=nowarn -- "${patches[@]}"; then
-            echo "$name: a patch of gpu/patches/$name does not apply to ${rev:0:7} (above). In $dir:"
-            if [ -n "$(git -C "$dir" diff --name-only --diff-filter=U)" ]; then
-                echo "  resolve it and git am --continue, until the series is through; then gpu-sources.sh save"
+            # A format-patch series can legitimately omit index lines (for example, a patch
+            # assembled by hand). In a depth-1 checkout git am -3 then has no old blob from
+            # which to construct a three-way ancestor, even when the textual hunks apply.
+            # Retry once with the normal context-based apply after clearing the failed am.
+            if [ -z "$(git -C "$dir" diff --name-only --diff-filter=U)" ]; then
+                plain -C "$dir" am --abort >/dev/null 2>&1 || true
+                if plain -C "$dir" am -q --keep-cr --committer-date-is-author-date \
+                    --whitespace=nowarn -- "${patches[@]}"; then
+                    :
+                else
+                    echo "$name: a patch of gpu/patches/$name does not apply to ${rev:0:7} (above). In $dir:"
+                    echo "  context-based retry also failed; resolve the patch or update its source pin"
+                    return 1
+                fi
             else
-                # No three-way merge, so no conflict in the files: the files the patch names as
-                # the ones it was written against are not here (a clone made at this commit has
-                # this commit's alone), or the patch was edited by hand and names none that exist.
-                echo "  git could not merge it three-way: the files it was written against are not in this"
-                echo "  clone (or the patch was edited by hand). git am --abort, then either fetch the commit"
-                echo "  the patches were against (git fetch --depth 1 origin <the pin before>) and run this"
-                echo "  again, or do this in a working copy that had the patches applied before the pin changed"
+                echo "$name: a patch of gpu/patches/$name has merge conflicts against ${rev:0:7} (above). In $dir:"
+                echo "  resolve it and git am --continue, until the series is through; then gpu-sources.sh save"
+                return 1
             fi
-            return 1
         fi
     fi
     # The commits must read as the patches they were made from. They do not where git am left
