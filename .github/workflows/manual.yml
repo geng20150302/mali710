@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - name: Preserve local RC4 deliverables and this workflow
         run: |
@@ -73,7 +73,7 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
   linux-gpu:
     needs: sync-upstream
-    if: ${{ always() && needs.sync-upstream.result != 'failure' && needs.sync-upstream.result != 'cancelled' }}
+    if: ${{ always() && needs.sync-upstream.result != 'failure' && needs.sync-upstream.result != 'cancelled' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Sync upstream iDroid v0.12.0')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -125,6 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
