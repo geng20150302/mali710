@@ -12,7 +12,7 @@ The diagnostic remains opt-in through debug.mesa_xclipse_hnd_dump=1.
 ---
  src/util/u_gralloc/u_gralloc_imapper5_api.cpp | 2 ++
  src/util/u_gralloc/u_gralloc_xclipse_dump.h   | 22 +++++++++++++++++-----
- 2 files changed, 19 insertions(+), 5 deletions(-)
+ 2 files changed, 13 insertions(+), 2 deletions(-)
 
 diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
 --- a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
@@ -36,7 +36,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -27,17 +27,29 @@ u_gralloc_xclipse_dump(const char *who, const native_handle_t *h)
+@@ -28,19 +28,30 @@ u_gralloc_xclipse_dump(const char *who, const native_handle_t *h)
  {
     static int on = -1;
     static unsigned long long seen[32];
