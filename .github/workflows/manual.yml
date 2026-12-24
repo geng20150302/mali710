@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - '.github/workflows/manual.yml'
+      - 'app/**'
+      - 'kernel/**'
+      - 'gpu/**'
+      - 'scripts/**'
+      - 'tests/**'
 permissions:
   contents: read
 jobs:
