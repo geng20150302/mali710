@@ -354,7 +354,7 @@ jobs:
           curl -fL "$PANVK_BASE/NOTICE.md" -o "$PANVK_NOTICES"
           for license in LICENSES/MIT.txt LICENSES/GPL-2.0.txt LICENSES/Linux-syscall-note.txt; do
             {
-              printf '\\n== %s\\n' "$license"
+              printf '\n== %s\n' "$license"
               curl -fL "$PANVK_BASE/$license"
             } >> "$PANVK_NOTICES"
           done
