@@ -16,7 +16,7 @@ on:
         required: false
         type: string
   workflow_run:
-    workflows: ["Build iDroid with PanVK"]
+    workflows: ["Build iDroid v0.12.0 G710 MC10 PanVK ICD experiment"]
     types: [completed]
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: Inspect PanVK build and write progress plan
         uses: actions/github-script@v7
         env:
-          PANVK_BRANCH: fix/panvk-mmap-cast
+          PANVK_BRANCH: main
           MANUAL_RUN_ID: ${{ inputs.run_id }}
           COMPLETED_RUN_ID: ${{ github.event.workflow_run.id }}
         with:
@@ -55,7 +55,7 @@ jobs:
             }
             if (!run) {
               const response = await github.rest.actions.listWorkflowRuns({
-                owner, repo, workflow_id: "manual.yml", branch, per_page: 20
+                owner, repo, workflow_id: "build-idroid-v012-panvk-baseline.yml", branch, per_page: 20
               });
               run = response.data.workflow_runs[0];
             }
@@ -123,13 +123,13 @@ jobs:
             lines.push(
               "",
               "## 后续执行计划（仅 PanVK 主线）",
-              "1. 追踪 Fetch GPU sources：确认 PanVK patch series 可重复应用，特别是 mmap void* 转换修复。",
-              "2. 追踪 Host regression tests：主机侧 allocator 与 frame-pacing 测试必须通过。",
-              "3. 追踪 Android GPU stack：确认 LLVM 20、Rust Android target、Mesa/PanVK 编译成功。",
-              "4. 核验产物：检查 android-gpu 与 iDroid-PanVK-APK 是否生成，确认 APK 内含 libvulkan_panfrost.so 与 GPU Host。",
-              "5. 共存与兼容性：检查 APK applicationId/package，不能覆盖现有可用版本。",
-              "6. 真机验证：等待用户侧日志，确认实际 ICD、driverID、Vulkan 版本、shaderInt64、device 创建和 Gralloc Mapper 行为。",
-              "7. 稳定性验收：观察帧率、温度、内存、崩溃和长时间运行；CI 成功不等于真机通过。",
+              "1. G710 ICD 来源核验：确认固定提交 76ae8b9 的驱动 SHA256 为 f550a006…2a0a187。",
+              "2. Android 加载链路：确认 libidroid_vulkan 直接协商 ICD interface 并调用 vk_icdGetInstanceProcAddr。",
+              "3. Vulkan 初始化：检查实际 driverID、G710 设备枚举、vkCreateDevice 返回值及 PanVK 日志。",
+              "4. Gralloc / AHardwareBuffer：检查 native buffer 导入、GraphicBufferMapper 和 SurfaceFlinger 呈现。",
+              "5. 黑屏回归：验证桌面初始化、swapchain、窗口移动和连续渲染。",
+              "6. 稳定性：重点排查 timeline semaphore、BC 解码、CSF 队列超时、帧率和内存。",
+              "7. 共存验收：确认 APK 包名独立、正式版不受影响；CI 成功不等于真机通过。",
               "",
               "## 自动化边界",
               "- 本工作流只巡检、归档状态和失败日志；不会伪造 Vulkan feature，不会自动安装 APK，不会覆盖设备现有版本。",
