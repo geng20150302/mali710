@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: iDroid <idroid@localhost>
+Date: Fri, 25 Dec 2026 07:00:00 +0000
+Subject: [PATCH] panvk-fix-mmap-void-pointer-cast
+
+Clang from Android NDK r29 correctly rejects implicit conversion of mmap's
+void pointer to a typed pointer in the Xclipse gralloc diagnostic header.
+Use an explicit C++ cast; mmap failure handling remains unchanged.
+
+---
+ src/util/u_gralloc/u_gralloc_xclipse_dump.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
+--- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
++++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
+@@ -77,7 +77,7 @@ u_gralloc_xclipse_dump(const char *who, const native_handle_t *h)
+       const off_t size = lseek(h->data[f], 0, SEEK_END);
+       if (size <= 0 || size > 65536)
+          continue;
+-      const uint32_t *m = mmap(NULL, size, PROT_READ, MAP_SHARED, h->data[f], 0);
++      const uint32_t *m = static_cast<const uint32_t *>(mmap(NULL, size, PROT_READ, MAP_SHARED, h->data[f], 0));
+       if (m == MAP_FAILED) {
+          mesa_logw("[HND_DUMP:%s] fd%d: mmap failed", who, f);
+          continue;
