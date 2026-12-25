@@ -16,7 +16,7 @@ on:
         required: false
         type: string
   workflow_run:
-    workflows: ["Build iDroid PanVK APK"]
+    workflows: ["Build iDroid with PanVK"]
     types: [completed]
 
 permissions:
@@ -140,6 +140,11 @@ jobs:
 
             const report = lines.join("\n");
             await core.summary.addRaw(report).write();
+            require("fs").writeFileSync(
+              `${process.env.RUNNER_TEMP}/panvk-progress-report.md`,
+              report,
+              "utf8"
+            );
             await core.setOutput("report", report);
 
       - name: Save progress report
