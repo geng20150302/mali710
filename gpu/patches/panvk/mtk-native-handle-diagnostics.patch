@@ -47,7 +47,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
     if (on < 0) {
        char v[PROP_VALUE_MAX] = {0};
        on = __system_property_get("debug.mesa_xclipse_hnd_dump", v) > 0 && v[0] == '1';
-   }
+    }
     if (!on || !h || h->numFds < 1)
        return;
  
