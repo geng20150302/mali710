@@ -344,6 +344,12 @@ jobs:
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
           # Ubuntu's Meson is older than the one Mesa's meson.build asks for.
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
+          # Apply the bounded PanVK create-device/gralloc diagnostics to the pinned source tree.
+          # Merely copying prepare.sh into the app checkout does not affect the separately built Mesa driver.
+          (
+            cd work/src/panvk
+            bash "$GITHUB_WORKSPACE/gpu/patches/panvk/prepare.sh"
+          )
           PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
       - uses: actions/cache/save@v6
         if: github.event_name != 'pull_request' && steps.driver.outputs.cache-hit != 'true'
