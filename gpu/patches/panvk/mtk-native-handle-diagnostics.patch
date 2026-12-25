@@ -18,11 +18,11 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 --- a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
 +++ b/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
 @@ -22,7 +22,8 @@
- 
+
  #include "util/log.h"
  #include "u_gralloc_internal.h"
 +#include "u_gralloc_xclipse_dump.h"
- 
+
  using aidl::android::hardware::graphics::common::BufferUsage;
  using aidl::android::hardware::graphics::common::ChromaSiting;
  using aidl::android::hardware::graphics::common::ExtendableType;
@@ -31,26 +31,26 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
     if (!hnd->handle)
        return -EINVAL;
 +   u_gralloc_xclipse_dump("mapper5", hnd->handle);
- 
+
     uint32_t drm_fourcc;
     status_t error = ui.getPixelFormatFourCC(ui.mapper, hnd->handle, &drm_fourcc);
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -29,22 +29,33 @@
+@@ -29,22 +29,34 @@
     static int on = -1;
     static unsigned long long seen[32];
     static unsigned nseen;
 +   unsigned long long key = 1469598103934665603ULL;
 +   int have_inode = 0;
- 
+
     if (on < 0) {
        char v[PROP_VALUE_MAX] = {0};
        on = __system_property_get("debug.mesa_xclipse_hnd_dump", v) > 0 && v[0] == '1';
-    }
+   }
     if (!on || !h || h->numFds < 1)
        return;
- 
+
 -   struct stat st0 = {0};
 -   fstat(h->data[0], &st0);
 +   /* MTK handles may put -1 or a non-dma-buf in fd0. Hash every valid fd
@@ -72,7 +72,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
     if (nseen < 32)
 -      seen[nseen++] = st0.st_ino;
 +      seen[nseen++] = key;
- 
+
     char line[640];
     int n = snprintf(line, sizeof(line), "[HND_DUMP:%s] numFds %d numInts %d |", who, h->numFds,
                      h->numInts);
