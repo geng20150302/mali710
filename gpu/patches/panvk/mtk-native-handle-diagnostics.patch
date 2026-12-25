@@ -11,8 +11,8 @@ fd inodes rather than fd0: MediaTek handles may put -1 in fd0.
 The diagnostic remains opt-in through debug.mesa_xclipse_hnd_dump=1.
 ---
  src/util/u_gralloc/u_gralloc_imapper5_api.cpp | 2 ++
- src/util/u_gralloc/u_gralloc_xclipse_dump.h   | 22 +++++++++++++++++-----
- 2 files changed, 13 insertions(+), 2 deletions(-)
+ src/util/u_gralloc/u_gralloc_xclipse_dump.h   | 32 ++++++++++++++++++++--------
+ 2 files changed, 26 insertions(+), 8 deletions(-)
 
 diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
 --- a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp
@@ -36,19 +36,22 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -31,1 +31,3 @@
--   static unsigned nseen;
-+   static unsigned nseen;
+@@ -29,20 +29,32 @@
+    static int on = -1;
+    static unsigned long long seen[32];
+    static unsigned nseen;
 +   unsigned long long key = 1469598103934665603ULL;
 +   int have_inode = 0;
-@@ -40,7 +42,17 @@
+ 
+    if (on < 0) {
+       char v[PROP_VALUE_MAX] = {0};
+       on = __system_property_get("debug.mesa_xclipse_hnd_dump", v) > 0 && v[0] == '1';
+    }
+    if (!on || !h || h->numFds < 1)
+       return;
+ 
 -   struct stat st0 = {0};
 -   fstat(h->data[0], &st0);
--   for (unsigned i = 0; i < nseen; i++)
--      if (seen[i] == (unsigned long long)st0.st_ino)
--         return;
--   if (nseen < 32)
--      seen[nseen++] = st0.st_ino;
 +   /* MTK handles may put -1 or a non-dma-buf in fd0. Hash every valid fd
 +    * inode so distinct buffers are still dumped in that case. */
 +   for (int i = 0; i < h->numFds; i++) {
@@ -61,8 +64,12 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
 +   }
 +   if (!have_inode)
 +      key = (unsigned long long)(uintptr_t)h;
-+   for (unsigned i = 0; i < nseen; i++)
+    for (unsigned i = 0; i < nseen; i++)
+-      if (seen[i] == (unsigned long long)st0.st_ino)
 +      if (seen[i] == key)
-+         return;
-+   if (nseen < 32)
+          return;
+    if (nseen < 32)
+-      seen[nseen++] = st0.st_ino;
 +      seen[nseen++] = key;
+ 
+    char line[640];
