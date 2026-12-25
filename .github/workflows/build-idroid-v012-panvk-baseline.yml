@@ -23,7 +23,7 @@
 #
 # This workflow makes an isolated coexistence APK: AAPT2 changes the installed package ID,
 # providers use separate authorities, and each run gets its own temporary signing key.
-name: Build official iDroid v0.12.0 PanVK baseline
+name: Build iDroid v0.12.0 G710 MC10 PanVK ICD experiment
 
 on:
   workflow_dispatch:
@@ -246,7 +246,7 @@ jobs:
         id: driver
         with:
           path: build/gpu/driver
-          key: driver-panvkdiag-v2-${{ env.NDK_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'gpu/patches/panvk/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/host/vulkan_adapt*', 'gpu/env.sh') }}
+          key: driver-panvk-g710-icd-v1-f550a006-${{ env.NDK_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'gpu/patches/panvk/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/host/vulkan_adapt*', 'gpu/env.sh') }}
 
       - name: GPU sources
         if: steps.gpu-dist.outputs.cache-hit != 'true'
@@ -333,7 +333,7 @@ jobs:
       - name: Turnip, PanVK and libadrenotools (gpu-host --driver)
         if: steps.driver.outputs.cache-hit != 'true'
         run: |
-          scripts/gpu-sources.sh libadrenotools mesa panvk
+          scripts/gpu-sources.sh libadrenotools mesa
           sudo apt-get update -q
           sudo apt-get install -y -q bison flex glslang-tools pkg-config patch spirv-tools \
             clang-20 llvm-20-dev libclang-20-dev libclc-20-dev libllvmspirvlib-20-dev
@@ -344,13 +344,21 @@ jobs:
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
           # Ubuntu's Meson is older than the one Mesa's meson.build asks for.
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
-          # Apply the bounded PanVK create-device/gralloc diagnostics to the pinned source tree.
-          # Merely copying prepare.sh into the app checkout does not affect the separately built Mesa driver.
-          (
-            cd work/src/panvk
-            bash "$GITHUB_WORKSPACE/gpu/patches/panvk/prepare.sh"
-          )
-          PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
+          # Use the independently validated Mali-G710 MC10 ICD (MT6983 / kbase CSF).
+          # Pin the repository revision and verify the exact driver bytes before packaging.
+          PANVK_BASE="https://raw.githubusercontent.com/AkSinghSidhu/panvk-g710-mc10/76ae8b9a4f3975628e041a70ed8a18726c5957cf"
+          PANVK_FILE="$RUNNER_TEMP/libvulkan_panfrost.so"
+          PANVK_NOTICES="$RUNNER_TEMP/panvk-g710-NOTICES.txt"
+          curl -fL "$PANVK_BASE/release/libvulkan_panfrost-android-aarch64.so" -o "$PANVK_FILE"
+          echo "f550a0066d7c3cd1afbb9be0f84d643f6dc2ccf73f8f369216217593f2a0a187  $PANVK_FILE" | sha256sum --check -
+          curl -fL "$PANVK_BASE/NOTICE.md" -o "$PANVK_NOTICES"
+          for license in LICENSES/MIT.txt LICENSES/GPL-2.0.txt LICENSES/Linux-syscall-note.txt; do
+            {
+              printf '\\n== %s\\n' "$license"
+              curl -fL "$PANVK_BASE/$license"
+            } >> "$PANVK_NOTICES"
+          done
+          PANVK="$PANVK_FILE" PANVK_NOTICES="$PANVK_NOTICES" PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
       - uses: actions/cache/save@v6
         if: github.event_name != 'pull_request' && steps.driver.outputs.cache-hit != 'true'
         with:
@@ -370,10 +378,12 @@ jobs:
             grep -q "lib/arm64-v8a/$lib\$" build/apk-contents.txt ||
               { echo "::error::APK has no lib/arm64-v8a/$lib"; exit 1; }
           done
+          APK_PANVK_SHA=$(unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so | sha256sum | cut -d' ' -f1)
+          test "$APK_PANVK_SHA" = "f550a0066d7c3cd1afbb9be0f84d643f6dc2ccf73f8f369216217593f2a0a187"
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
           BT_VERSION=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$BT_VERSION/aapt" dump badging build/apk/idroid.apk | grep -q "^package: name='dev.idroid.panel.panvk'" || { echo "::error::APK package ID is not isolated"; exit 1; }
-          NAME=iDroid-v0.12.0-panvk-coexist
+          NAME=iDroid-v0.12.0-panvk-g710-icd-coexist
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
