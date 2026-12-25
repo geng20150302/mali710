@@ -37,7 +37,17 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -37,13 +37,25 @@
+@@ -29,21 +29,33 @@
+    static int on = -1;
+    static unsigned long long seen[32];
+    static unsigned nseen;
++   unsigned long long key = 1469598103934665603ULL;
++   int have_inode = 0;
+ 
+    if (on < 0) {
+       char v[PROP_VALUE_MAX] = {0};
+       on = __system_property_get("debug.mesa_xclipse_hnd_dump", v) > 0 && v[0] == '1';
+    }
     if (!on || !h || h->numFds < 1)
        return;
  
