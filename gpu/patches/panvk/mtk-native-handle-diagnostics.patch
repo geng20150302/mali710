@@ -36,23 +36,17 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -28,19 +28,30 @@ u_gralloc_xclipse_dump(const char *who, const native_handle_t *h)
- {
-    static int on = -1;
-    static unsigned long long seen[32];
-    static unsigned nseen;
-+   unsigned long long key = 1469598103934665603ULL;
-+   bool have_inode = false;
- 
-    if (on < 0) {
-       char v[PROP_VALUE_MAX] = {0};
-       on = __system_property_get("debug.mesa_xclipse_hnd_dump", v) > 0 && v[0] == '1';
-    }
+@@ -37,13 +37,23 @@
     if (!on || !h || h->numFds < 1)
        return;
  
 -   struct stat st0 = {0};
 -   fstat(h->data[0], &st0);
+-   for (unsigned i = 0; i < nseen; i++)
+-      if (seen[i] == (unsigned long long)st0.st_ino)
+-         return;
+-   if (nseen < 32)
+-      seen[nseen++] = st0.st_ino;
 +   /* MTK handles may put -1 or a non-dma-buf in fd0. Hash every valid fd
 +    * inode so distinct buffers are still dumped in that case. */
 +   for (int i = 0; i < h->numFds; i++) {
@@ -65,12 +59,11 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
 +   }
 +   if (!have_inode)
 +      key = (unsigned long long)(uintptr_t)h;
-    for (unsigned i = 0; i < nseen; i++)
--      if (seen[i] == (unsigned long long)st0.st_ino)
++   for (unsigned i = 0; i < nseen; i++)
 +      if (seen[i] == key)
-          return;
-    if (nseen < 32)
--      seen[nseen++] = (unsigned long long)st0.st_ino;
++         return;
++   if (nseen < 32)
 +      seen[nseen++] = key;
  
     char line[640];
+    int n = snprintf(line, sizeof(line), "[HND_DUMP:%s] numFds %d numInts %d |", who, h->numFds,
