@@ -1,0 +1,145 @@
+name: PanVK temporary progress monitor
+
+on:
+  # Scheduled workflows run from the default branch (main), then inspect the
+  # dedicated PanVK work branch. This is intentionally temporary.
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Optional PanVK build run ID to inspect (blank = latest)"
+        required: false
+        type: string
+  workflow_run:
+    workflows: ["Build iDroid PanVK APK"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: panvk-progress-monitor
+  cancel-in-progress: false
+
+jobs:
+  inspect-panvk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Inspect PanVK build and write progress plan
+        uses: actions/github-script@v7
+        env:
+          PANVK_BRANCH: fix/panvk-mmap-cast
+          MANUAL_RUN_ID: ${{ inputs.run_id }}
+          COMPLETED_RUN_ID: ${{ github.event.workflow_run.id }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = process.env.PANVK_BRANCH;
+            const requested = process.env.MANUAL_RUN_ID || process.env.COMPLETED_RUN_ID;
+            let run;
+
+            if (requested) {
+              const response = await github.rest.actions.getWorkflowRun({
+                owner, repo, run_id: Number(requested)
+              });
+              run = response.data;
+            } else {
+              const response = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: "manual.yml", branch, per_page: 20
+              });
+              run = response.data.workflow_runs[0];
+            }
+
+            const lines = [
+              "# PanVK 自动巡检报告",
+              "",
+              `- 检查时间：${new Date().toISOString()}`,
+              `- 目标仓库：${owner}/${repo}`,
+              `- 工作分支：${branch}`,
+              "- 设备目标：vivo V2231A / MT6983 / Mali-G710 MC10 / Android 16",
+              "",
+              "## 当前构建",
+            ];
+
+            if (!run) {
+              lines.push("未找到目标分支的 Build iDroid PanVK APK 工作流运行记录。");
+            } else {
+              lines.push(
+                `- Run：[#${run.run_number}](${run.html_url})（ID ${run.id}）`,
+                `- Commit：${run.head_sha}`,
+                `- 状态：${run.status}`,
+                `- 结论：${run.conclusion || "尚未完成"}`,
+                ""
+              );
+
+              const [jobsResponse, artifactsResponse] = await Promise.all([
+                github.rest.actions.listJobsForWorkflowRun({ owner, repo, run_id: run.id, per_page: 100 }),
+                github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: run.id, per_page: 100 })
+              ]);
+              lines.push("## Job / Step 状态");
+              for (const job of jobsResponse.data.jobs) {
+                lines.push(`### ${job.name}: ${job.status} / ${job.conclusion || "进行中"}`);
+                for (const step of (job.steps || [])) {
+                  lines.push(`- ${step.name}: ${step.status} / ${step.conclusion || "等待中"}`);
+                }
+              }
+              lines.push("", "## 构建产物");
+              if (artifactsResponse.data.artifacts.length) {
+                for (const artifact of artifactsResponse.data.artifacts) {
+                  lines.push(`- ${artifact.name}（${artifact.size_in_bytes} bytes；${artifact.expired ? "已过期" : "可用"}）`);
+                }
+              } else {
+                lines.push("- 当前没有可用产物（构建未完成时属于正常情况）。");
+              }
+
+              const failed = jobsResponse.data.jobs.filter(j => j.conclusion === "failure");
+              if (failed.length) {
+                lines.push("", "## 失败诊断入口");
+                for (const job of failed) {
+                  lines.push(`- 失败 Job：${job.name}（ID ${job.id}）`);
+                  try {
+                    const log = await github.rest.actions.downloadJobLogsForWorkflowRun({ owner, repo, job_id: job.id });
+                    const raw = typeof log.data === "string" ? log.data : JSON.stringify(log.data);
+                    const matches = raw.split("\n").filter(line => /error:|fatal:|FAILED|failure|not found|does not read as it is written/i.test(line));
+                    lines.push("  - 日志关键行（最多 30 条）：");
+                    for (const item of matches.slice(-30)) lines.push(`  - ${item.slice(0, 500)}`);
+                  } catch (error) {
+                    lines.push(`  - 无法自动下载日志：${error.message}`);
+                  }
+                }
+              }
+            }
+
+            lines.push(
+              "",
+              "## 后续执行计划（仅 PanVK 主线）",
+              "1. 追踪 Fetch GPU sources：确认 PanVK patch series 可重复应用，特别是 mmap void* 转换修复。",
+              "2. 追踪 Host regression tests：主机侧 allocator 与 frame-pacing 测试必须通过。",
+              "3. 追踪 Android GPU stack：确认 LLVM 20、Rust Android target、Mesa/PanVK 编译成功。",
+              "4. 核验产物：检查 android-gpu 与 iDroid-PanVK-APK 是否生成，确认 APK 内含 libvulkan_panfrost.so 与 GPU Host。",
+              "5. 共存与兼容性：检查 APK applicationId/package，不能覆盖现有可用版本。",
+              "6. 真机验证：等待用户侧日志，确认实际 ICD、driverID、Vulkan 版本、shaderInt64、device 创建和 Gralloc Mapper 行为。",
+              "7. 稳定性验收：观察帧率、温度、内存、崩溃和长时间运行；CI 成功不等于真机通过。",
+              "",
+              "## 自动化边界",
+              "- 本工作流只巡检、归档状态和失败日志；不会伪造 Vulkan feature，不会自动安装 APK，不会覆盖设备现有版本。",
+              "- 代码级失败必须先定位根因并审查补丁，再提交修复；不对未知失败无限重试。",
+              "- 不处理 Timer、CVE、Bootloader 或其他非 PanVK 项目。",
+              "- 本工作流为临时监控设施；任务完成后可删除本文件。"
+            );
+
+            const report = lines.join("\n");
+            await core.summary.addRaw(report).write();
+            await core.setOutput("report", report);
+
+      - name: Save progress report
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-progress-report
+          path: ${{ runner.temp }}/panvk-progress-report.md
+          if-no-files-found: ignore
+          retention-days: 7
