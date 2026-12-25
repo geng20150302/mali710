@@ -38,6 +38,8 @@
 #include "vulkan_shim.h"
 
 static PFN_vkGetInstanceProcAddr target;
+static PFN_vkCreateInstance real_create_instance;
+static PFN_vkEnumeratePhysicalDevices real_enum_phys;
 static PFN_vkGetPhysicalDeviceProperties2 real_get_props2;
 static PFN_vkCreateDevice real_create_device;
 static PFN_vkEnumerateDeviceExtensionProperties real_enum_device_ext;
@@ -131,6 +133,14 @@ static void open_loader(void) {
     const char* name = getenv("IDROID_VULKAN_DRIVER_NAME");
     if (!name) name = "libvulkan_freedreno.so";
     require_panvk = strcmp(name, "libvulkan_panfrost.so") == 0;
+    if (require_panvk) {
+        const char* panvk_debug = getenv("PANVK_DEBUG");
+        const char* mesa_log = getenv("MESA_LOG_LEVEL");
+        fprintf(stderr,
+                "libidroid_vulkan: PanVK requested; PANVK_DEBUG=%s MESA_LOG_LEVEL=%s\n",
+                panvk_debug ? panvk_debug : "(unset)",
+                mesa_log ? mesa_log : "(unset)");
+    }
     load_hidden_extensions(require_panvk);
     void* loader = NULL;
     if (dir && hooks)
@@ -143,7 +153,11 @@ static void open_loader(void) {
         loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     }
     if (loader) target = (PFN_vkGetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr");
-    if (target) target = vulkan_adapt(target);
+    if (target) {
+        target = vulkan_adapt(target);
+    } else {
+        fprintf(stderr, "libidroid_vulkan: Vulkan loader or vkGetInstanceProcAddr unavailable\n");
+    }
 }
 
 // libadrenotools can silently fall back to the vendor driver if the custom driver fails to load.
@@ -168,7 +182,27 @@ static VkResult VKAPI_CALL verify_panvk_create_device(VkPhysicalDevice phys,
                 (unsigned)drv.driverID, props.properties.deviceName);
         return VK_ERROR_INCOMPATIBLE_DRIVER;
     }
-    return real_create_device(phys, info, alloc, dev);
+    VkResult result = real_create_device(phys, info, alloc, dev);
+    fprintf(stderr, "libidroid_vulkan: PanVK vkCreateDevice returned %d\n", result);
+    return result;
+}
+
+static VkResult VKAPI_CALL log_panvk_create_instance(
+    const VkInstanceCreateInfo* info, const VkAllocationCallbacks* alloc, VkInstance* instance) {
+    if (!real_create_instance) return VK_ERROR_INITIALIZATION_FAILED;
+    VkResult result = real_create_instance(info, alloc, instance);
+    fprintf(stderr, "libidroid_vulkan: PanVK vkCreateInstance returned %d\n", result);
+    return result;
+}
+
+static VkResult VKAPI_CALL log_panvk_enumerate_physical_devices(
+    VkInstance instance, uint32_t* count, VkPhysicalDevice* devices) {
+    if (!real_enum_phys) return VK_ERROR_INITIALIZATION_FAILED;
+    VkResult result = real_enum_phys(instance, count, devices);
+    fprintf(stderr,
+            "libidroid_vulkan: PanVK vkEnumeratePhysicalDevices returned %d count=%u output=%s\n",
+            result, count ? *count : 0, devices ? "devices" : "count-only");
+    return result;
 }
 
 __attribute__((visibility("default"))) PFN_vkVoidFunction VKAPI_CALL
@@ -176,6 +210,15 @@ vkGetInstanceProcAddr(VkInstance instance, const char* name) {
     pthread_once(&once, open_loader);
     if (!target) return NULL;
     PFN_vkVoidFunction fn = target(instance, name);
+    if (require_panvk && fn && name && strcmp(name, "vkCreateInstance") == 0) {
+        real_create_instance = (PFN_vkCreateInstance)fn;
+        return (PFN_vkVoidFunction)log_panvk_create_instance;
+    }
+    if (require_panvk && instance != VK_NULL_HANDLE && fn && name &&
+        strcmp(name, "vkEnumeratePhysicalDevices") == 0) {
+        real_enum_phys = (PFN_vkEnumeratePhysicalDevices)fn;
+        return (PFN_vkVoidFunction)log_panvk_enumerate_physical_devices;
+    }
     if (hidden_extension_count > 0 && fn && name &&
         strcmp(name, "vkEnumerateDeviceExtensionProperties") == 0) {
         real_enum_device_ext = (PFN_vkEnumerateDeviceExtensionProperties)fn;
