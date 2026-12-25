@@ -173,6 +173,7 @@ jobs:
           sparse-checkout: |
             gpu/patches/panvk/prepare.sh
             gpu/patches/panvk/coexist.sh
+            gpu/host/vulkan_shim.c
           sparse-checkout-cone-mode: false
 
       - name: Install PanVK diagnostic overlay
