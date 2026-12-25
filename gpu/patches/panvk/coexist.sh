@@ -39,5 +39,8 @@ grep -q 'AUTHORITY = "dev.idroid.panel.panvk.logs"' app/src/dev/idroid/panel/Log
 grep -q 'AUTHORITY = "dev.idroid.panel.panvk.privilege"' app/src/dev/idroid/panel/PrivilegeBinderProvider.java
 grep -q 'AUTHORITY = "dev.idroid.panel.panvk.files"' app/src/dev/idroid/panel/IosFiles.java
 grep -q -- '--rename-manifest-package dev.idroid.panel.panvk' scripts/build-apk.sh
+grep -q 'android:taskAffinity="dev.idroid.panel.panvk.settings"' app/AndroidManifest.xml
+grep -q 'android:targetPackage="dev.idroid.panel.panvk"' app/res/xml/shortcuts.xml
+! grep -R -n -E 'dev\.idroid\.panel\.(logs|privilege|shizuku|files)' app/AndroidManifest.xml app/src/dev/idroid/panel/LogProvider.java app/src/dev/idroid/panel/PrivilegeBinderProvider.java app/src/dev/idroid/panel/IosFiles.java
 
 echo 'PanVK coexist overlay: package ID and all provider authorities isolated.'
