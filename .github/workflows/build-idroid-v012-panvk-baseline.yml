@@ -28,6 +28,10 @@ name: Build official iDroid v0.12.0 PanVK baseline
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
 
 # A pull request's newer push ends its older run. A run on main or a tag goes to its end: it is
 # the one whose kept builds (the caches below) every pull request reads, and ended early it keeps
