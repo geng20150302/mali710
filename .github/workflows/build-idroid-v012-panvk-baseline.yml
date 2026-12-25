@@ -63,8 +63,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: geng20150302/mali710
-          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
+          repository: tiann/iDroid
+          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
           fetch-depth: 0
       # git's own list/ of those files (path, mode, content), so that a renamed source is another
       # key as a changed one is. Not scripts/gpu-sources.sh: a change to it changes no source.
@@ -92,8 +92,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: geng20150302/mali710
-          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
+          repository: tiann/iDroid
+          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
           fetch-depth: 0
       - name: Xcode/
         run: |
@@ -159,9 +159,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          repository: tiann/iDroid
+          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          fetch-depth: 0    # all of the history and its tags: the app's version (scripts/build-apk.sh)
+
+      # Keep the complete, pinned upstream tree; fetch only our diagnostic overlay separately.
+      - uses: actions/checkout@v7
+        with:
           repository: geng20150302/mali710
           ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
-          fetch-depth: 0    # all of the history and its tags: the app's version (scripts/build-apk.sh)
+          path: panvk-diagnostics
+          sparse-checkout: gpu/patches/panvk/prepare.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install PanVK diagnostic overlay
+        run: |
+          test -f panvk-diagnostics/gpu/patches/panvk/prepare.sh
+          mkdir -p gpu/patches/panvk
+          cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
+          git diff --no-index /dev/null gpu/patches/panvk/prepare.sh || test "$?" -eq 1
 
       - name: Toolchains
         run: |
