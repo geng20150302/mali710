@@ -127,37 +127,106 @@ __attribute__((constructor)) static void publish_gralloc_modifier(void) {
 }
 #endif
 
+static PFN_vkGetInstanceProcAddr open_icd_driver(const char* dir, const char* name) {
+    typedef VkResult (VKAPI_PTR *PFN_vkIcdNegotiateLoaderICDInterfaceVersion)(uint32_t*);
+    char path[4096];
+    int n;
+    if (dir && *dir) {
+        size_t len = strlen(dir);
+        n = snprintf(path, sizeof(path), "%s%s%s", dir,
+                     dir[len - 1] == '/' ? "" : "/", name);
+    } else {
+        n = snprintf(path, sizeof(path), "%s", name);
+    }
+    if (n < 0 || (size_t)n >= sizeof(path)) {
+        fprintf(stderr, "libidroid_vulkan: ICD path is too long\n");
+        return NULL;
+    }
+
+    void* handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!handle) {
+        const char* error = dlerror();
+        fprintf(stderr, "libidroid_vulkan: cannot load ICD %s: %s\n",
+                path, error ? error : "unknown error");
+        return NULL;
+    }
+
+    PFN_vkGetInstanceProcAddr gipa =
+        (PFN_vkGetInstanceProcAddr)dlsym(handle, "vk_icdGetInstanceProcAddr");
+    PFN_vkIcdNegotiateLoaderICDInterfaceVersion negotiate =
+        (PFN_vkIcdNegotiateLoaderICDInterfaceVersion)dlsym(
+            handle, "vk_icdNegotiateLoaderICDInterfaceVersion");
+    if (!gipa || !negotiate) {
+        fprintf(stderr,
+                "libidroid_vulkan: %s is not an ICD (missing ICD entry points)\n", path);
+        dlclose(handle);
+        return NULL;
+    }
+
+    uint32_t version = 5;
+    VkResult result = negotiate(&version);
+    if (result != VK_SUCCESS || version == 0) {
+        fprintf(stderr,
+                "libidroid_vulkan: ICD negotiation failed: VkResult=%d interface=%u\n",
+                result, version);
+        dlclose(handle);
+        return NULL;
+    }
+
+    fprintf(stderr,
+            "libidroid_vulkan: loaded direct ICD %s (loader interface %u)\n",
+            path, version);
+    /* Keep the dlopen reference for the lifetime of the process. */
+    return gipa;
+}
+
 static void open_loader(void) {
     const char* dir = getenv("IDROID_VULKAN_DRIVER_DIR");
     const char* hooks = getenv("IDROID_VULKAN_HOOK_DIR");
     const char* name = getenv("IDROID_VULKAN_DRIVER_NAME");
+    const char* abi = getenv("IDROID_VULKAN_DRIVER_ABI");
     if (!name) name = "libvulkan_freedreno.so";
     require_panvk = strcmp(name, "libvulkan_panfrost.so") == 0;
     if (require_panvk) {
         const char* panvk_debug = getenv("PANVK_DEBUG");
         const char* mesa_log = getenv("MESA_LOG_LEVEL");
         fprintf(stderr,
-                "libidroid_vulkan: PanVK requested; PANVK_DEBUG=%s MESA_LOG_LEVEL=%s\n",
+                "libidroid_vulkan: PanVK requested; ABI=%s PANVK_DEBUG=%s MESA_LOG_LEVEL=%s\n",
+                abi ? abi : "hal",
                 panvk_debug ? panvk_debug : "(unset)",
                 mesa_log ? mesa_log : "(unset)");
     }
     load_hidden_extensions(require_panvk);
-    void* loader = NULL;
-    if (dir && hooks)
-        loader = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hooks, dir,
-                                            name, NULL, NULL);
-    if (loader) {
-        fprintf(stderr, "libidroid_vulkan: the driver %s%s\n", dir, name);
+
+    const int direct_icd = require_panvk && abi && strcmp(abi, "icd") == 0;
+    if (direct_icd) {
+        /* Some Android PanVK builds are ICD-only and deliberately do not export the HAL
+         * vkGetInstanceProcAddr symbol expected by libadrenotools. Their ICD entry point has
+         * the same call signature, so this shim can act as the small in-process loader. */
+        target = open_icd_driver(dir, name);
+        if (!target) {
+            fprintf(stderr, "libidroid_vulkan: requested direct ICD could not be loaded\n");
+            return;
+        }
     } else {
-        if (dir) fprintf(stderr, "libidroid_vulkan: no driver %s%s: the system's\n", dir, name);
-        loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+        void* loader = NULL;
+        if (dir && hooks)
+            loader = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL,
+                                                hooks, dir, name, NULL, NULL);
+        if (loader) {
+            fprintf(stderr, "libidroid_vulkan: the driver %s%s\n", dir, name);
+        } else {
+            if (dir) fprintf(stderr, "libidroid_vulkan: no driver %s%s: the system's\n", dir, name);
+            loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+        }
+        if (loader)
+            target = (PFN_vkGetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr");
     }
-    if (loader) target = (PFN_vkGetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr");
-    if (target) {
+
+    if (target && !direct_icd)
         target = vulkan_adapt(target);
-    } else {
-        fprintf(stderr, "libidroid_vulkan: Vulkan loader or vkGetInstanceProcAddr unavailable\n");
-    }
+    if (!target)
+        fprintf(stderr, "libidroid_vulkan: Vulkan loader or ICD entry point unavailable\n");
 }
 
 // libadrenotools can silently fall back to the vendor driver if the custom driver fails to load.
