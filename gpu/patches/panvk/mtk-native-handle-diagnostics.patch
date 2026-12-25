@@ -40,8 +40,8 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
 -   static unsigned nseen;
 +   static unsigned nseen;
 +   unsigned long long key = 1469598103934665603ULL;
-+   bool have_inode = false;
-@@ -40,7 +40,17 @@
++   int have_inode = 0;
+@@ -40,7 +42,17 @@
 -   struct stat st0 = {0};
 -   fstat(h->data[0], &st0);
 -   for (unsigned i = 0; i < nseen; i++)
@@ -57,7 +57,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
 +         continue;
 +      key ^= (unsigned long long)st.st_ino;
 +      key *= 1099511628211ULL;
-+      have_inode = true;
++      have_inode = 1;
 +   }
 +   if (!have_inode)
 +      key = (unsigned long long)(uintptr_t)h;
