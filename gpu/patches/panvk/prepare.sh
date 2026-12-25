@@ -15,10 +15,8 @@ def replace_once(old, new, label):
         raise SystemExit("prepare panvk create-device diagnostics: " + label + " anchor not found")
     src = src.replace(old, new, 1)
 
-replace_once("""   VkResult result;
-   struct panvk_device *device;
-""", """   VkResult result;
-   const char *idroid_stage = "allocate device";
+replace_once("""   struct panvk_device *device;
+""", """   const char *idroid_stage = "allocate device";
    struct panvk_device *device;
 """, "stage variable")
 
