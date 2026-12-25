@@ -52,9 +52,18 @@ plain() {
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
         GIT_COMMITTER_NAME=iDroid GIT_COMMITTER_EMAIL=idroid@localhost git "$@"
 }
-# A patch without what follows a hunk's line numbers: the name of the function it is in, which
-# depends on the git that wrote it (its diff drivers), not on the change.
-hunks() { sed 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'; }
+# The semantic changes in a patch: file identity and added/removed lines, not context.
+# Context grouping, hunk offsets, function labels, diffstat spacing and blob index hashes can
+# differ between Git versions even when the applied change is identical. Application itself
+# validates context; this comparison validates the actual edits round-trip.
+hunks() {
+    awk '
+        /^diff --git / { print; in_hunk=0; next }
+        /^@@ / { in_hunk=1; next }
+        !in_hunk && /^(old mode|new mode|new file mode|deleted file mode|rename from|rename to|copy from|copy to) / { print; next }
+        in_hunk && /^[+-]/ { print }
+    '
+}
 # has_patches DIR: succeeds if DIR contains at least one *.patch entry (including dotfiles/symlinks).
 has_patches() {
     local f
