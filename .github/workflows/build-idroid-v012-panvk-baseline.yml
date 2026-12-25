@@ -21,9 +21,8 @@
 # that) `ios` is skipped and `build` takes the kept parts. A new image of the Mac runner (its
 # macOS, its Xcode's build) is only met when one of those files next changes.
 #
-# Signing: the repository secret ANDROID_KEYSTORE (build/debug.keystore, base64) signs with the
-# project's key, so a build installs over the last one. Without it (pull requests from forks)
-# a key made for the run signs it; neither a tag nor the beta is released that way.
+# This workflow makes an isolated coexistence APK: AAPT2 changes the installed package ID,
+# providers use separate authorities, and each run gets its own temporary signing key.
 name: Build official iDroid v0.12.0 PanVK baseline
 
 on:
@@ -154,7 +153,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
-      signed: ${{ steps.key.outputs.signed }}
       version: ${{ steps.apk.outputs.version }}
     steps:
       - uses: actions/checkout@v7
@@ -169,7 +167,9 @@ jobs:
           repository: geng20150302/mali710
           ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
           path: panvk-diagnostics
-          sparse-checkout: gpu/patches/panvk/prepare.sh
+          sparse-checkout: |
+            gpu/patches/panvk/prepare.sh
+            gpu/patches/panvk/coexist.sh
           sparse-checkout-cone-mode: false
 
       - name: Install PanVK diagnostic overlay
@@ -178,6 +178,11 @@ jobs:
           mkdir -p gpu/patches/panvk
           cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
           git diff --no-index /dev/null gpu/patches/panvk/prepare.sh || test "$?" -eq 1
+
+      - name: Apply isolated PanVK coexist package
+        run: |
+          test -f panvk-diagnostics/gpu/patches/panvk/coexist.sh
+          sh panvk-diagnostics/gpu/patches/panvk/coexist.sh
 
       - name: Toolchains
         run: |
@@ -339,21 +344,6 @@ jobs:
           path: build/gpu/driver
           key: ${{ steps.driver.outputs.cache-primary-key }}
 
-      - name: Signing key
-        id: key
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-        run: |
-          mkdir -p build
-          if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 --decode > build/debug.keystore
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::a release needs the project's key (secret ANDROID_KEYSTORE)"; exit 1
-          else
-            echo "::warning::no ANDROID_KEYSTORE secret: signed with a key made for this run"
-          fi
-
       - name: APK
         id: apk
         run: |
@@ -368,7 +358,9 @@ jobs:
               { echo "::error::APK has no lib/arm64-v8a/$lib"; exit 1; }
           done
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
-          NAME=iDroid-v0.12.0-panvk-baseline
+          BT_VERSION=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT_VERSION/aapt" dump badging build/apk/idroid.apk | grep -q "^package: name='dev.idroid.panel.panvk'" || { echo "::error::APK package ID is not isolated"; exit 1; }
+          NAME=iDroid-v0.12.0-panvk-coexist
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
