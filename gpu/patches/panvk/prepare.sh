@@ -84,22 +84,3 @@ replace_once("""err_free_dev:
 """, "final failure log")
 
 path.write_text(src)
-
-path = Path("src/panfrost/vulkan/panvk_physical_device.c")
-src = path.read_text()
-old = """   panvk_arch_dispatch_ret(arch, create_device, result, physical_device,
-                           pCreateInfo, pAllocator, pDevice);
-
-   return result;
-"""
-new = """   panvk_arch_dispatch_ret(arch, create_device, result, physical_device,
-                           pCreateInfo, pAllocator, pDevice);
-   mesa_loge("iDroid PanVK vkCreateDevice dispatch: gpu_id=0x%llx arch=%u result=%d",
-             (unsigned long long)physical_device->kmod.dev->props.gpu_id, arch, result);
-
-   return result;
-"""
-if old not in src:
-    raise SystemExit("prepare panvk create-device diagnostics: dispatch log anchor not found")
-path.write_text(src.replace(old, new, 1))
-PY
