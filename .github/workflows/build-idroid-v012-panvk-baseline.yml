@@ -62,8 +62,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: tiann/iDroid
-          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          repository: geng20150302/mali710
+          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
           fetch-depth: 0
       # git's own list/ of those files (path, mode, content), so that a renamed source is another
       # key as a changed one is. Not scripts/gpu-sources.sh: a change to it changes no source.
@@ -91,8 +91,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: tiann/iDroid
-          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          repository: geng20150302/mali710
+          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
           fetch-depth: 0
       - name: Xcode/
         run: |
@@ -158,8 +158,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: tiann/iDroid
-          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          repository: geng20150302/mali710
+          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
           fetch-depth: 0    # all of the history and its tags: the app's version (scripts/build-apk.sh)
 
       - name: Toolchains
