@@ -26,6 +26,10 @@ sed -i "s|AUTHORITY = \"$OLD.files\"|AUTHORITY = \"$NEW.files\"|" \
 
 sed -i "s|android:targetPackage=\"$OLD\"|android:targetPackage=\"$NEW\"|" app/res/xml/shortcuts.xml
 
+# Enable Mesa diagnostics only in this temporary PanVK test build; the host log records
+# driver/device initialization failures that metal2vulkan otherwise reduces to a generic error.
+sed -i '/"--env", "PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1",/a\                    "--env", "MESA_LOG_LEVEL=debug",' app/src/dev/idroid/panel/Gpu.java
+
 # Keep generated R.java and all Java classes in the upstream namespace while changing the
 # installed Android application ID. This is the supported AAPT2 manifest-only rename.
 sed -i 's|--manifest app/AndroidManifest.xml --java|--manifest app/AndroidManifest.xml --rename-manifest-package dev.idroid.panel.panvk --java|' \
@@ -41,6 +45,7 @@ grep -q 'AUTHORITY = "dev.idroid.panel.panvk.files"' app/src/dev/idroid/panel/Io
 grep -q -- '--rename-manifest-package dev.idroid.panel.panvk' scripts/build-apk.sh
 grep -q 'android:taskAffinity="dev.idroid.panel.panvk.settings"' app/AndroidManifest.xml
 grep -q 'android:targetPackage="dev.idroid.panel.panvk"' app/res/xml/shortcuts.xml
+grep -q '"--env", "MESA_LOG_LEVEL=debug"' app/src/dev/idroid/panel/Gpu.java
 ! grep -R -n -E 'dev\.idroid\.panel\.(logs|privilege|shizuku|files)' app/AndroidManifest.xml app/src/dev/idroid/panel/LogProvider.java app/src/dev/idroid/panel/PrivilegeBinderProvider.java app/src/dev/idroid/panel/IosFiles.java
 
 echo 'PanVK coexist overlay: package ID and all provider authorities isolated.'
