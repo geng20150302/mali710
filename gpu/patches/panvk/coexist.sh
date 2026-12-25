@@ -30,6 +30,7 @@ sed -i "s|android:targetPackage=\"$OLD\"|android:targetPackage=\"$NEW\"|" app/re
 # MESA_LOG_LEVEL=debug alone does not enable these driver-specific startup messages.
 sed -i '/"--env", "PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1",/a\                    "--env", "PANVK_DEBUG=startup",' app/src/dev/idroid/panel/Gpu.java
 sed -i '/"--env", "PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1",/a\                    "--env", "MESA_LOG_LEVEL=debug",' app/src/dev/idroid/panel/Gpu.java
+sed -i '/"--env", "PANVK_DEBUG=startup",/a\                    "--env", "IDROID_VULKAN_DRIVER_ABI=icd",' app/src/dev/idroid/panel/Gpu.java
 
 # Keep generated R.java and all Java classes in the upstream namespace while changing the
 # installed Android application ID. This is the supported AAPT2 manifest-only rename.
@@ -48,6 +49,7 @@ grep -q 'android:taskAffinity="dev.idroid.panel.panvk.settings"' app/AndroidMani
 grep -q 'android:targetPackage="dev.idroid.panel.panvk"' app/res/xml/shortcuts.xml
 grep -q '"--env", "MESA_LOG_LEVEL=debug"' app/src/dev/idroid/panel/Gpu.java
 grep -q '"--env", "PANVK_DEBUG=startup"' app/src/dev/idroid/panel/Gpu.java
+grep -q '"--env", "IDROID_VULKAN_DRIVER_ABI=icd"' app/src/dev/idroid/panel/Gpu.java
 ! grep -R -n -E 'dev\.idroid\.panel\.(logs|privilege|shizuku|files)' app/AndroidManifest.xml app/src/dev/idroid/panel/LogProvider.java app/src/dev/idroid/panel/PrivilegeBinderProvider.java app/src/dev/idroid/panel/IosFiles.java
 
 echo 'PanVK coexist overlay: package ID and all provider authorities isolated.'
