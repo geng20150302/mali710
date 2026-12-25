@@ -1,1 +1,2 @@
 mtk-native-handle-diagnostics.patch
+panvk-fix-mmap-void-pointer-cast.patch
