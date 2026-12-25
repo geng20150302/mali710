@@ -5,6 +5,10 @@ on:
   # dedicated PanVK work branch. This is intentionally temporary.
   schedule:
     - cron: "*/15 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/panvk-monitor.yml"
   workflow_dispatch:
     inputs:
       run_id:
