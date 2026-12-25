@@ -78,11 +78,9 @@ replace_once("""   result = panvk_per_arch(utrace_context_init)(device);
 """, "utrace init")
 
 replace_once("""err_free_dev:
-   vk_free(&device->vk.alloc, device);
 """, """err_free_dev:
    mesa_loge("iDroid PanVK vkCreateDevice failed at %s: VkResult=%d",
              idroid_stage, result);
-   vk_free(&device->vk.alloc, device);
 """, "final failure log")
 
 path.write_text(src)
