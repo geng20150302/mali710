@@ -165,7 +165,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: geng20150302/mali710
-          ref: 17790e79b0fd7b6e67eada7a644b3ed3b9788bce
+          ref: 7f04badf7ff460516c6a80ea8698d584714ec81
           path: panvk-diagnostics
           sparse-checkout: |
             gpu/patches/panvk/prepare.sh
