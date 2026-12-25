@@ -47,7 +47,9 @@ jobs:
                 owner, repo, run_id: Number(requested)
               });
               run = response.data;
-            } else {
+              if (run.head_branch !== branch) run = null;
+            }
+            if (!run) {
               const response = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: "manual.yml", branch, per_page: 20
               });
