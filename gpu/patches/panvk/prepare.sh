@@ -5,9 +5,17 @@ set -eu
 
 python3 - <<'PY'
 from pathlib import Path
+import re
 
 path = Path("src/panfrost/vulkan/panvk_vX_device.c")
 src = path.read_text()
+
+# Normalize our own instrumentation before applying it. The source checkout may already
+# contain a partial diagnostic overlay from an earlier preparation step; never emit
+# duplicate declarations or duplicate stage markers.
+src = re.sub(r'^\\s*const char \\*idroid_stage = "[^"]*";\\n', '', src, flags=re.M)
+src = re.sub(r'^\\s*idroid_stage = "[^"]*";\\n', '', src, flags=re.M)
+src = re.sub(r'^\\s*mesa_loge\\("iDroid PanVK vkCreateDevice failed at %s: VkResult=%d",\\n\\s*idroid_stage, result\\);\\n', '', src, flags=re.M)
 
 def replace_once(old, new, label):
     global src
