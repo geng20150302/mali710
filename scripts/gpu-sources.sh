@@ -306,6 +306,25 @@ apply() {
         git -C "$dir" update-ref -d refs/idroid/applied
         echo "$name: gpu/patches/$name applied to ${rev:0:7} does not read as it is written (the commit"
         echo "  holds a patch already, or one was edited by hand): gpu-sources.sh save writes it as applied"
+        # Explain which invariant differs; keep this diagnostic read-only.
+        if ! validate_series "$tmp/applied" "" "$tmp/applied-series"; then
+            echo "  generated series is invalid"
+        fi
+        if ! validate_series "$p" "" "$tmp/expected-series"; then
+            echo "  checked-in series is invalid"
+        fi
+        if ! cmp -s "$tmp/applied-series" "$tmp/expected-series"; then
+            echo "  series entries differ:"
+            diff -u "$tmp/expected-series" "$tmp/applied-series" || true
+        fi
+        while IFS= read -r f || [ -n "$f" ]; do
+            [ -n "$f" ] || continue
+            if [ -f "$tmp/applied/$f" ] && [ -f "$p/$f" ] &&
+                ! cmp -s <(hunks < "$tmp/applied/$f") <(hunks < "$p/$f"); then
+                echo "  normalized patch hunks differ: $f"
+                diff -u <(hunks < "$p/$f") <(hunks < "$tmp/applied/$f") || true
+            fi
+        done < "$tmp/expected-series"
         return 1
     fi
     git -C "$dir" update-ref refs/idroid/applied HEAD
