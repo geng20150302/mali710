@@ -170,8 +170,8 @@ old = """   panvk_arch_dispatch_ret(arch, create_device, result, physical_device
 """
 new = """   panvk_arch_dispatch_ret(arch, create_device, result, physical_device,
                            pCreateInfo, pAllocator, pDevice);
-   mesa_loge("iDroid PanVK vkCreateDevice dispatch: gpu_id=0x%x arch=%u result=%d",
-             physical_device->kmod.dev->props.gpu_id, arch, result);
+   mesa_loge("iDroid PanVK vkCreateDevice dispatch: gpu_id=0x%llx arch=%u result=%d",
+             (unsigned long long)physical_device->kmod.dev->props.gpu_id, arch, result);
 
    return result;
 """
