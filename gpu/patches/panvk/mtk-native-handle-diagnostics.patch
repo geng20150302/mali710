@@ -36,10 +36,12 @@ diff --git a/src/util/u_gralloc/u_gralloc_imapper5_api.cpp b/src/util/u_gralloc/
 diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 --- a/src/util/u_gralloc/u_gralloc_xclipse_dump.h
 +++ b/src/util/u_gralloc/u_gralloc_xclipse_dump.h
-@@ -37,13 +37,23 @@
-    if (!on || !h || h->numFds < 1)
-       return;
- 
+@@ -31,1 +31,3 @@
+-   static unsigned nseen;
++   static unsigned nseen;
++   unsigned long long key = 1469598103934665603ULL;
++   bool have_inode = false;
+@@ -40,7 +40,17 @@
 -   struct stat st0 = {0};
 -   fstat(h->data[0], &st0);
 -   for (unsigned i = 0; i < nseen; i++)
@@ -64,6 +66,3 @@ diff --git a/src/util/u_gralloc/u_gralloc_xclipse_dump.h b/src/util/u_gralloc/u_
 +         return;
 +   if (nseen < 32)
 +      seen[nseen++] = key;
- 
-    char line[640];
-    int n = snprintf(line, sizeof(line), "[HND_DUMP:%s] numFds %d numInts %d |", who, h->numFds,
