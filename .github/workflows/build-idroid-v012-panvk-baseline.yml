@@ -255,6 +255,9 @@ jobs:
       - name: GPU sources
         if: steps.gpu-dist.outputs.cache-hit != 'true'
         run: |
+          # The experimental raster-order patch has no trustworthy blob IDs for git am -3.
+          # Use context application for this isolated build; keep the pinned source unchanged.
+          python3 -c 'from pathlib import Path; p=Path("scripts/gpu-sources.sh"); s=p.read_text(); old="am -q -3 --keep-cr --committer-date-is-author-date"; new="am -q --keep-cr --committer-date-is-author-date"; assert s.count(old)==1, s.count(old); p.write_text(s.replace(old,new))'
           # Working copies kept from another pin or other patches (restore-keys) get the patches
           # applied anew in place, which leaves the files no patch changed their times. One that
           # cannot be (kept from before the patches were a series, or a patch that does not
