@@ -123,9 +123,9 @@ jobs:
             lines.push(
               "",
               "## 后续执行计划（仅 PanVK 主线）",
-              "1. G710 ICD 来源核验：确认固定提交 76ae8b9 的驱动 SHA256 为 f550a006…2a0a187。",
-              "2. Android 加载链路：确认 libidroid_vulkan 直接协商 ICD interface 并调用 vk_icdGetInstanceProcAddr。",
-              "3. Vulkan 初始化：检查实际 driverID、G710 设备枚举、vkCreateDevice 返回值及 PanVK 日志。",
+              "1. G710 ICD 来源核验：以 gpu/sources.lock 的 PanVK commit 为准，核对实际编译日志和 APK 内 ICD SHA256；禁止回退到旧预编译 RC3-lowmem（f550a006…）。",
+              "2. Android 加载链路：确认 libidroid_vulkan 直接协商 ICD interface，并记录 vk_icdGetInstanceProcAddr、vkCreateInstance 和 vkEnumeratePhysicalDevices。",
+              "3. Vulkan 初始化：检查实际 driverID、G710 设备枚举、vkCreateDevice 返回值及 PanVK vkCreateDevice 阶段日志。",
               "4. Gralloc / AHardwareBuffer：检查 native buffer 导入、GraphicBufferMapper 和 SurfaceFlinger 呈现。",
               "5. 黑屏回归：验证桌面初始化、swapchain、窗口移动和连续渲染。",
               "6. 稳定性：重点排查 timeline semaphore、BC 解码、CSF 队列超时、帧率和内存。",
