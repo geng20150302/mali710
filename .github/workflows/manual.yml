@@ -1,18 +1,79 @@
 name: Build iDroid PanVK APK
+
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'kernel/**'
+      - 'gpu/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/manual.yml'
   push:
     paths:
       - '.github/workflows/manual.yml'
+      - 'app/**'
+      - 'kernel/**'
+      - 'gpu/**'
+      - 'scripts/**'
+      - 'tests/**'
 permissions:
   contents: read
 jobs:
+  sync-upstream:
+    if: >-
+      github.ref_name == 'integrate-idroid-v0.12'
+      && (github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'push'
+              && contains(github.event.head_commit.message, 'Sync upstream iDroid v0.12.0')))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Preserve local RC4 deliverables and this workflow
+        run: |
+          mkdir -p "$RUNNER_TEMP/preserve"
+          cp -a local-rc4 "$RUNNER_TEMP/preserve/local-rc4"
+          cp iDroid-RC4-actions-with-NOTICES.zip "$RUNNER_TEMP/preserve/"
+          cp .github/workflows/manual.yml "$RUNNER_TEMP/preserve/manual.yml"
+          cp .github/workflows/test.yml "$RUNNER_TEMP/preserve/test.yml"
+      - name: Overlay the complete official v0.12.0 source tree
+        run: |
+          git remote add upstream https://github.com/tiann/iDroid.git
+          git fetch --depth=1 upstream refs/tags/v0.12.0:refs/tags/v0.12.0
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          git archive v0.12.0 | tar -x -C "$GITHUB_WORKSPACE"
+          # Keep this repository's only custom workflow; the GitHub App token cannot
+          # add upstream workflow files from inside Actions without workflows:write.
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp -a "$RUNNER_TEMP/preserve/local-rc4" .
+          cp "$RUNNER_TEMP/preserve/iDroid-RC4-actions-with-NOTICES.zip" .
+          cp "$RUNNER_TEMP/preserve/manual.yml" .github/workflows/manual.yml
+          cp "$RUNNER_TEMP/preserve/test.yml" .github/workflows/test.yml
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The branch already contains the official v0.12.0 source tree."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync iDroid upstream v0.12.0 [sync-generated]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
   linux-gpu:
+    needs: sync-upstream
+    if: ${{ always() && needs.sync-upstream.result != 'failure' && needs.sync-upstream.result != 'cancelled' && (github.event_name != 'pull_request' || github.head_ref == 'integrate-idroid-v0.12') && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Sync upstream iDroid v0.12.0')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
@@ -24,22 +85,38 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config git python3 python3-mako python3-packaging python3-yaml python3-pip python3-venv flex bison glslang-tools spirv-tools clang llvm libclc-18-dev llvm-spirv-18 libllvmspirvlib-18-dev libclang-18-dev libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev libx11-dev libxcb1-dev zip unzip
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config git python3 python3-mako python3-packaging python3-yaml python3-pip python3-venv flex bison glslang-tools spirv-tools clang-20 llvm-20-dev libclc-20-dev libllvmspirvlib-20-dev libclang-20-dev libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev libx11-dev libxcb1-dev zip unzip
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install 'meson>=1.4' mako packaging pyyaml
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.12.0-rc4" >> "$GITHUB_ENV"
+      - name: Host-side GPU allocator and frame-pacing regression tests
+        run: |
+          python3 -m unittest discover -s tests/host -p 'test_*.py'
+          python3 -m unittest discover -s gpu/perf
       - name: Fetch GPU sources
-        run: scripts/gpu-sources.sh
+        run: scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools mesa
       - name: Install pinned Rust toolchain and Android target
         run: |
           cd work/src/reims-vgpu
           rustup show
           rustup target add aarch64-linux-android
+      - name: Select matching LLVM 20 toolchain
+        run: |
+          LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
+          test -x "$LLVM_CONFIG"
+          sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
+          echo "CC=clang-20" >> "$GITHUB_ENV"
+          echo "CXX=clang++-20" >> "$GITHUB_ENV"
       - name: Build Android GPU stack
         run: |
-          scripts/build-gpu.sh lib host driver
+          scripts/build-gpu.sh lib host
+          PANVK="$GITHUB_WORKSPACE/local-rc4/libvulkan_panfrost_rc4.so" \
+          PANVK_NOTICES="$GITHUB_WORKSPACE/local-rc4/NOTICES.txt" \
+            scripts/build-gpu.sh driver
           test -s build/gpu/driver/libvulkan_panfrost.so
+          cmp local-rc4/libvulkan_panfrost_rc4.so build/gpu/driver/libvulkan_panfrost.so
           test -s build/gpu/driver/LICENSES.txt
           test -x build/gpu/host/bin/gpu-host
       - uses: actions/upload-artifact@v4
@@ -53,11 +130,15 @@ jobs:
           retention-days: 7
   macos-apk:
     needs: linux-gpu
-    runs-on: macos-26
+    # The upstream sync job is intentionally skipped on ordinary pushes/PRs.
+    # Do not let that skipped ancestor suppress APK packaging after linux-gpu succeeds.
+    if: ${{ always() && needs.linux-gpu.result == 'success' }}
+    runs-on: xcode-27
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
@@ -68,10 +149,15 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865'
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.0'
+          go-version-file: tools/fwprep/go.mod
           cache: false
-      - name: Set Android environment
-        run: echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Select Xcode 27.2 and set Android environment
+        run: |
+          DEVELOPER_DIR="/Applications/Xcode_27.2.app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.12.0-rc4" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: android-gpu
@@ -85,16 +171,30 @@ jobs:
           scripts/build.sh
           scripts/build-camera.sh
           scripts/build-audio.sh
+          scripts/build-airplay.sh
+          scripts/build-gamepad.sh
           scripts/build-dns.sh
           scripts/build-installer.sh
           scripts/build-location.sh
       - name: Package APK
         run: |
-          scripts/build-apk.sh
+          scripts/build-apk.sh | tee build/apk.log
+          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
           test -s build/apk/idroid.apk
-          unzip -l build/apk/idroid.apk | grep -E 'libvulkan_panfrost.so|libgpuhost.so|NOTICES.txt'
-          unzip -l build/apk/idroid.apk | grep -q libvulkan_panfrost.so
-          unzip -l build/apk/idroid.apk | grep -q libgpuhost.so
+          unzip -l build/apk/idroid.apk > build/apk-contents.txt
+          for lib in libidroid_vulkan.so libvulkan_freedreno.so libvulkan_panfrost.so libgpuhost.so; do
+            grep -q "$lib" build/apk-contents.txt || { echo "Missing $lib from APK"; exit 1; }
+          done
+          grep -q 'NOTICES.txt' build/apk-contents.txt
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so | cmp - local-rc4/libvulkan_panfrost_rc4.so
+      - name: GPU driver and thermal diagnostics tests
+        run: |
+          CP="build/apk/classes:$ANDROID_HOME/platforms/android-37.0/android.jar"
+          mkdir -p build/panel-tests
+          for test in GpuDriver ExitArchive ThermalSnapshot; do
+            javac --release 8 -Xlint:-options -cp "$CP" -d build/panel-tests "tests/android/${test}Test.java"
+            java -cp "build/panel-tests:$CP" "dev.idroid.panel.${test}Test"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: iDroid-PanVK-APK
