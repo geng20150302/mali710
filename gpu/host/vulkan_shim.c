@@ -42,6 +42,7 @@ static PFN_vkCreateInstance real_create_instance;
 static PFN_vkEnumerateInstanceExtensionProperties real_enum_inst_ext;
 static PFN_vkEnumeratePhysicalDevices real_enum_phys;
 static PFN_vkGetPhysicalDeviceProperties2 real_get_props2;
+static PFN_vkGetPhysicalDeviceMemoryProperties real_get_mem_props;
 static PFN_vkCreateDevice real_create_device;
 static PFN_vkEnumerateDeviceExtensionProperties real_enum_device_ext;
 static int require_panvk;
@@ -63,6 +64,11 @@ static VkResult VKAPI_CALL shim_enumerate_device_extension_properties(
     if (r != VK_SUCCESS && r != VK_INCOMPLETE) {
         free(tmp);
         return r;
+    }
+    if (require_panvk) {
+        fprintf(stderr, "libidroid_vulkan: PanVK advertised device extensions count=%u\\n", got);
+        for (uint32_t i = 0; i < got; i++)
+            fprintf(stderr, "libidroid_vulkan: PanVK device extension: %s\\n", tmp[i].extensionName);
     }
     uint32_t filtered = 0;
     for (uint32_t i = 0; i < got; i++)
@@ -251,6 +257,24 @@ static VkResult VKAPI_CALL verify_panvk_create_device(VkPhysicalDevice phys,
         .pNext = &drv,
     };
     real_get_props2(phys, &props);
+    fprintf(stderr,
+            "libidroid_vulkan: PanVK device: %s vendor=0x%04x device=0x%04x api=%u driver=%u driverID=%u\\n",
+            props.properties.deviceName, props.properties.vendorID, props.properties.deviceID,
+            props.properties.apiVersion, props.properties.driverVersion, (unsigned)drv.driverID);
+    if (real_get_mem_props) {
+        VkPhysicalDeviceMemoryProperties memory = {0};
+        real_get_mem_props(phys, &memory);
+        fprintf(stderr, "libidroid_vulkan: PanVK memory types=%u heaps=%u\\n",
+                memory.memoryTypeCount, memory.memoryHeapCount);
+        for (uint32_t i = 0; i < memory.memoryTypeCount; i++)
+            fprintf(stderr, "libidroid_vulkan: PanVK memory type %u flags=0x%x heap=%u\\n",
+                    i, memory.memoryTypes[i].propertyFlags, memory.memoryTypes[i].heapIndex);
+    }
+    fprintf(stderr, "libidroid_vulkan: PanVK vkCreateDevice requested extensions=%u\\n",
+            info ? info->enabledExtensionCount : 0);
+    if (info) for (uint32_t i = 0; i < info->enabledExtensionCount; i++)
+        fprintf(stderr, "libidroid_vulkan: PanVK enabled device extension: %s\\n",
+                info->ppEnabledExtensionNames[i]);
     if (drv.driverID != VK_DRIVER_ID_MESA_PANVK) {
         fprintf(stderr,
                 "libidroid_vulkan: expected Mesa PanVK, got driverID %u (%s); refusing\n",
@@ -352,7 +376,7 @@ vkGetInstanceProcAddr(VkInstance instance, const char* name) {
         real_enum_phys = (PFN_vkEnumeratePhysicalDevices)fn;
         return (PFN_vkVoidFunction)log_panvk_enumerate_physical_devices;
     }
-    if (hidden_extension_count > 0 && fn && name &&
+    if ((require_panvk || hidden_extension_count > 0) && fn && name &&
         strcmp(name, "vkEnumerateDeviceExtensionProperties") == 0) {
         real_enum_device_ext = (PFN_vkEnumerateDeviceExtensionProperties)fn;
         return (PFN_vkVoidFunction)shim_enumerate_device_extension_properties;
@@ -361,6 +385,8 @@ vkGetInstanceProcAddr(VkInstance instance, const char* name) {
         real_create_device = (PFN_vkCreateDevice)fn;
         real_get_props2 =
             (PFN_vkGetPhysicalDeviceProperties2)target(instance, "vkGetPhysicalDeviceProperties2");
+        real_get_mem_props = (PFN_vkGetPhysicalDeviceMemoryProperties)
+            target(instance, "vkGetPhysicalDeviceMemoryProperties");
         return (PFN_vkVoidFunction)verify_panvk_create_device;
     }
     return fn;
