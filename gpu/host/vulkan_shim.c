@@ -39,6 +39,7 @@
 
 static PFN_vkGetInstanceProcAddr target;
 static PFN_vkCreateInstance real_create_instance;
+static PFN_vkEnumerateInstanceExtensionProperties real_enum_inst_ext;
 static PFN_vkEnumeratePhysicalDevices real_enum_phys;
 static PFN_vkGetPhysicalDeviceProperties2 real_get_props2;
 static PFN_vkCreateDevice real_create_device;
@@ -261,9 +262,65 @@ static VkResult VKAPI_CALL verify_panvk_create_device(VkPhysicalDevice phys,
     return result;
 }
 
+static void log_panvk_instance_extensions(const VkInstanceCreateInfo* info) {
+    uint32_t count = 0;
+    VkResult result;
+    VkExtensionProperties* available = NULL;
+
+    if (real_enum_inst_ext) {
+        result = real_enum_inst_ext(NULL, &count, NULL);
+        fprintf(stderr,
+                "libidroid_vulkan: PanVK enumerate instance extensions returned %d count=%u\\n",
+                result, count);
+        if ((result == VK_SUCCESS || result == VK_INCOMPLETE) && count > 0) {
+            available = (VkExtensionProperties*)calloc(count, sizeof(*available));
+            if (available) {
+                uint32_t capacity = count;
+                result = real_enum_inst_ext(NULL, &capacity, available);
+                fprintf(stderr,
+                        "libidroid_vulkan: PanVK instance extension list result=%d count=%u\\n",
+                        result, capacity);
+                for (uint32_t i = 0; i < capacity; i++)
+                    fprintf(stderr, "libidroid_vulkan: PanVK instance extension: %s\\n",
+                            available[i].extensionName);
+                count = capacity;
+            } else {
+                fprintf(stderr, "libidroid_vulkan: cannot allocate instance extension list\\n");
+                count = 0;
+            }
+        } else {
+            count = 0;
+        }
+    } else {
+        fprintf(stderr,
+                "libidroid_vulkan: PanVK vkEnumerateInstanceExtensionProperties unavailable\\n");
+    }
+
+    if (info) {
+        fprintf(stderr,
+                "libidroid_vulkan: PanVK instance request apiVersion=%u extensions=%u layers=%u\\n",
+                info->pApplicationInfo ? info->pApplicationInfo->apiVersion : 0,
+                info->enabledExtensionCount, info->enabledLayerCount);
+        for (uint32_t i = 0; i < info->enabledExtensionCount; i++) {
+            const char* requested = info->ppEnabledExtensionNames[i];
+            int found = 0;
+            for (uint32_t j = 0; j < count; j++) {
+                if (strcmp(requested, available[j].extensionName) == 0) {
+                    found = 1;
+                    break;
+                }
+            }
+            fprintf(stderr, "libidroid_vulkan: PanVK requested instance extension: %s (%s)\\n",
+                    requested, found ? "advertised" : "NOT ADVERTISED");
+        }
+    }
+    free(available);
+}
+
 static VkResult VKAPI_CALL log_panvk_create_instance(
     const VkInstanceCreateInfo* info, const VkAllocationCallbacks* alloc, VkInstance* instance) {
     if (!real_create_instance) return VK_ERROR_INITIALIZATION_FAILED;
+    log_panvk_instance_extensions(info);
     VkResult result = real_create_instance(info, alloc, instance);
     fprintf(stderr, "libidroid_vulkan: PanVK vkCreateInstance returned %d\n", result);
     return result;
@@ -286,6 +343,8 @@ vkGetInstanceProcAddr(VkInstance instance, const char* name) {
     PFN_vkVoidFunction fn = target(instance, name);
     if (require_panvk && fn && name && strcmp(name, "vkCreateInstance") == 0) {
         real_create_instance = (PFN_vkCreateInstance)fn;
+        real_enum_inst_ext = (PFN_vkEnumerateInstanceExtensionProperties)
+            target(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties");
         return (PFN_vkVoidFunction)log_panvk_create_instance;
     }
     if (require_panvk && instance != VK_NULL_HANDLE && fn && name &&
