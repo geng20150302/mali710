@@ -40,7 +40,7 @@ on:
 # none, so each pull request would build the GPU library, Turnip and, on a Mac, the guest's parts
 # for itself. Pushes to main while one builds wait, the newest only: it is the next beta.
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apk-panvk-g710-icd-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
