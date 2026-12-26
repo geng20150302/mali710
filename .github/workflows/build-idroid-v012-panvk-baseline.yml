@@ -28,12 +28,21 @@ name: Build iDroid v0.12.0 G710 MC10 PanVK ICD experiment
 on:
   workflow_dispatch:
   push:
+    branches: [main, fix/panvk-instance-extension-diagnostics]
+    paths:
+      - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
+      - 'gpu/patches/panvk/coexist.sh'
+      - 'gpu/patches/panvk/prepare.sh'
+      - 'gpu/host/vulkan_shim.c'
+      - 'gpu/tests/kbase-userptr-probe.c'
+  pull_request:
     branches: [main]
     paths:
       - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
       - 'gpu/host/vulkan_shim.c'
+      - 'gpu/tests/kbase-userptr-probe.c'
 
 # A pull request's newer push ends its older run. A run on main or a tag goes to its end: it is
 # the one whose kept builds (the caches below) every pull request reads, and ended early it keeps
@@ -168,18 +177,20 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: geng20150302/mali710
-          ref: main
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: panvk-diagnostics
           sparse-checkout: |
             gpu/patches/panvk/prepare.sh
             gpu/patches/panvk/coexist.sh
             gpu/host/vulkan_shim.c
+            gpu/tests/kbase-userptr-probe.c
           sparse-checkout-cone-mode: false
 
       - name: Install PanVK diagnostic overlay
         run: |
           test -f panvk-diagnostics/gpu/patches/panvk/prepare.sh
           test -f panvk-diagnostics/gpu/host/vulkan_shim.c
+          test -f panvk-diagnostics/gpu/tests/kbase-userptr-probe.c
           mkdir -p gpu/patches/panvk
           cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
           cp panvk-diagnostics/gpu/host/vulkan_shim.c gpu/host/vulkan_shim.c
@@ -246,7 +257,7 @@ jobs:
         id: driver
         with:
           path: build/gpu/driver
-          key: driver-panvk-g710-icd-v1-f550a006-${{ env.NDK_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'gpu/patches/panvk/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/host/vulkan_adapt*', 'gpu/env.sh') }}
+          key: driver-panvk-g710-source-v2-${{ env.NDK_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'gpu/patches/panvk/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/host/vulkan_adapt*', 'gpu/env.sh') }}
 
       - name: GPU sources
         if: steps.gpu-dist.outputs.cache-hit != 'true'
@@ -333,7 +344,7 @@ jobs:
       - name: Turnip, PanVK and libadrenotools (gpu-host --driver)
         if: steps.driver.outputs.cache-hit != 'true'
         run: |
-          scripts/gpu-sources.sh libadrenotools mesa
+          scripts/gpu-sources.sh libadrenotools mesa panvk
           sudo apt-get update -q
           sudo apt-get install -y -q bison flex glslang-tools pkg-config patch spirv-tools \
             clang-20 llvm-20-dev libclang-20-dev libclc-20-dev libllvmspirvlib-20-dev
@@ -344,27 +355,9 @@ jobs:
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
           # Ubuntu's Meson is older than the one Mesa's meson.build asks for.
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
-          # Use the independently validated Mali-G710 MC10 ICD (MT6983 / kbase CSF).
-          # Pin the repository revision and verify the exact driver bytes before packaging.
-          PANVK_BASE="https://raw.githubusercontent.com/AkSinghSidhu/panvk-g710-mc10/76ae8b9a4f3975628e041a70ed8a18726c5957cf"
-          PANVK_FILE="$RUNNER_TEMP/libvulkan_panfrost.so"
-          PANVK_NOTICES="$RUNNER_TEMP/panvk-g710-NOTICES.txt"
-          curl -fL "$PANVK_BASE/release/libvulkan_panfrost-android-aarch64.so" -o "$PANVK_FILE"
-          echo "f550a0066d7c3cd1afbb9be0f84d643f6dc2ccf73f8f369216217593f2a0a187  $PANVK_FILE" | sha256sum --check -
-          for symbol in vk_icdGetInstanceProcAddr vk_icdGetPhysicalDeviceProcAddr vk_icdNegotiateLoaderICDInterfaceVersion; do
-            readelf --dyn-syms --wide "$PANVK_FILE" | grep -Eq "[[:space:]]${symbol}$" || {
-              echo "::error::PanVK ICD is missing required export: $symbol"
-              exit 1
-            }
-          done
-          curl -fL "$PANVK_BASE/NOTICE.md" -o "$PANVK_NOTICES"
-          for license in LICENSES/MIT.txt LICENSES/GPL-2.0.txt LICENSES/Linux-syscall-note.txt; do
-            {
-              printf '\n== %s\n' "$license"
-              curl -fL "$PANVK_BASE/$license"
-            } >> "$PANVK_NOTICES"
-          done
-          PANVK="$PANVK_FILE" PANVK_NOTICES="$PANVK_NOTICES" PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
+          # Build the exact PanVK source pinned by gpu/sources.lock. Do not substitute an
+          # older prebuilt RC binary: this ensures the runtime and ICD are tested as one revision.
+          PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
       - uses: actions/cache/save@v6
         if: github.event_name != 'pull_request' && steps.driver.outputs.cache-hit != 'true'
         with:
@@ -384,8 +377,19 @@ jobs:
             grep -q "lib/arm64-v8a/$lib\$" build/apk-contents.txt ||
               { echo "::error::APK has no lib/arm64-v8a/$lib"; exit 1; }
           done
-          APK_PANVK_SHA=$(unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so | sha256sum | cut -d' ' -f1)
-          test "$APK_PANVK_SHA" = "f550a0066d7c3cd1afbb9be0f84d643f6dc2ccf73f8f369216217593f2a0a187"
+          mkdir -p build/apk/panvk-check
+          APK_PANVK=build/apk/panvk-check/libvulkan_panfrost.so
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libvulkan_panfrost.so > "$APK_PANVK"
+          test -s "$APK_PANVK"
+          readelf -h "$APK_PANVK" | grep -q 'AArch64' || { echo "::error::PanVK APK library is not arm64"; exit 1; }
+          for symbol in vk_icdGetInstanceProcAddr vk_icdGetPhysicalDeviceProcAddr vk_icdNegotiateLoaderICDInterfaceVersion; do
+            readelf --dyn-syms --wide "$APK_PANVK" | grep -Eq "[[:space:]]${symbol}$" || {
+              echo "::error::PanVK APK library is missing required export: $symbol"
+              exit 1
+            }
+          done
+          APK_PANVK_SHA=$(sha256sum "$APK_PANVK" | cut -d' ' -f1)
+          echo "PanVK source-built APK ICD SHA256: $APK_PANVK_SHA"
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
           BT_VERSION=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$BT_VERSION/aapt" dump badging build/apk/idroid.apk | grep -q "^package: name='dev.idroid.panel.panvk'" || { echo "::error::APK package ID is not isolated"; exit 1; }
@@ -393,6 +397,16 @@ jobs:
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: Build opt-in PD2231 Kbase USER_BUFFER probe
+        run: |
+          CC=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang)
+          test -x "$CC"
+          "$CC" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -D_FILE_OFFSET_BITS=64 \
+            panvk-diagnostics/gpu/tests/kbase-userptr-probe.c -o out/kbase-userptr-probe
+          readelf -h out/kbase-userptr-probe | grep -q 'AArch64'
+          file out/kbase-userptr-probe
+          (cd out && sha256sum kbase-userptr-probe | tee kbase-userptr-probe.sha256)
 
       - name: Android HID tests
         run: |
