@@ -28,12 +28,13 @@ name: Build iDroid v0.12.0 G710 MC10 PanVK ICD experiment
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, experiment/panvk-raster-order-barriers]
     paths:
       - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
       - 'gpu/host/vulkan_shim.c'
+      - 'gpu/patches/metal2vulkan/Runtime-order-every-Mali-own-inputs-pipeline-with-no.patch'
 
 # A pull request's newer push ends its older run. A run on main or a tag goes to its end: it is
 # the one whose kept builds (the caches below) every pull request reads, and ended early it keeps
