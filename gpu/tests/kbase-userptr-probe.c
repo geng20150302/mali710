@@ -5,9 +5,9 @@
  *
  * This is an opt-in, one-page probe. It opens a fresh /dev/mali0 context,
  * performs the CSF handshake, imports one anonymous page as USER_BUFFER,
- * optionally maps the returned cookie to verify the alias, and immediately
- * releases it. It never submits GPU work and never tries alternate ioctl
- * sizes/layouts. Run only with iDroid stopped.
+ * and immediately releases the pending import. It never maps the returned
+ * cookie, submits GPU work, or tries alternate ioctl sizes/layouts.
+ * Run only with iDroid stopped.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -15,7 +15,6 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -81,7 +80,7 @@ static void report_errno(const char *stage, int error)
     printf("stage=%s errno=%d (%s)\n", stage, error, strerror(error));
 }
 
-static int free_cookie(int fd, uint64_t cookie)
+static int free_pending_import(int fd, uint64_t cookie)
 {
     struct kbase_mem_free request = {.gpu_addr = cookie};
     if (ioctl(fd, KBASE_IOCTL_MEM_FREE, &request) == 0) {
@@ -106,7 +105,7 @@ int main(void)
     printf("ioctl_CSF_VERSION_CHECK=0x%lx ioctl_MEM_IMPORT=0x%lx size=%zu\n",
            (unsigned long)KBASE_IOCTL_CSF_VERSION_CHECK,
            (unsigned long)KBASE_IOCTL_MEM_IMPORT, sizeof(union kbase_mem_import));
-    puts("scope=one-page; no GPU submission; no alternate ioctl layouts");
+    puts("scope=one-page; no GPU submission; no mmap of returned cookie; no alternate ioctl layouts");
 
     int fd = open("/dev/mali0", O_RDWR | O_CLOEXEC);
     if (fd < 0) {
@@ -194,45 +193,19 @@ int main(void)
 
     int cleanup_error = 0;
     if (request.out.flags & BASE_MEM_SAME_VA) {
-        puts("user_buffer_import=same-VA; original mapping will release it");
+        puts("cleanup=original-buffer-munmap-will-release-SAME_VA-import");
     } else if (request.out.flags & BASE_MEM_NEED_MMAP) {
-        if (request.out.va_pages == 0 ||
-            request.out.va_pages > (uint64_t)(SIZE_MAX / page)) {
-            puts("result=import-accepted-but-invalid-mmap-size");
-            free_cookie(fd, request.out.gpu_va);
+        /* The cookie is still pending. Kbase MEM_FREE accepts pending cookies and
+         * releases the import without mapping it or submitting any GPU work. */
+        if (free_pending_import(fd, request.out.gpu_va) != 0)
             cleanup_error = 1;
-        } else {
-            size_t map_size = (size_t)request.out.va_pages * page;
-            void *alias = mmap(NULL, map_size, PROT_READ | PROT_WRITE,
-                               MAP_SHARED, fd, (off_t)request.out.gpu_va);
-            if (alias == MAP_FAILED) {
-                int error = errno;
-                report_errno("USER_BUFFER-cookie-mmap", error);
-                free_cookie(fd, request.out.gpu_va);
-                cleanup_error = 1;
-            } else {
-                int same = memcmp(alias, buffer, page) == 0;
-                printf("user_buffer_alias=%s mapped_bytes=%zu\n",
-                       same ? "matches-original-pages" : "does-not-match-original-pages",
-                       map_size);
-                if (!same)
-                    cleanup_error = 1;
-                if (munmap(alias, map_size) != 0) {
-                    report_errno("USER_BUFFER-alias-munmap", errno);
-                    cleanup_error = 1;
-                } else {
-                    puts("cleanup=alias-munmap");
-                }
-            }
-        }
     } else {
-        puts("user_buffer_import=no-mmap-required");
         struct kbase_mem_free release = {.gpu_addr = request.out.gpu_va};
         if (ioctl(fd, KBASE_IOCTL_MEM_FREE, &release) != 0) {
             report_errno("MEM_FREE-user-buffer", errno);
             cleanup_error = 1;
         } else {
-            puts("cleanup=MEM_FREE-user-buffer");
+            puts("cleanup=MEM_FREE-user-buffer-ok");
         }
     }
 
@@ -241,7 +214,7 @@ int main(void)
     close(fd);
 
     if (cleanup_error) {
-        puts("result=user-buffer-import-accepted-cleanup-or-alias-check-failed");
+        puts("result=user-buffer-import-accepted-but-cleanup-failed");
         return 3;
     }
 
