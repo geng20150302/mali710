@@ -109,6 +109,8 @@ if "const unsigned scoreboard_slots =" not in kbase:
    kdev->csif = (struct drm_panthor_csif_info){
 """, """   const uint32_t cs_features = streams[0].features;
    const unsigned scoreboard_slots = (cs_features >> 8) & 0xff;
+   mesa_logi("kbase: CSF scoreboard slots=%u (CS_FEATURES=0x%08x)",
+             scoreboard_slots, cs_features);
    if (!scoreboard_slots || scoreboard_slots > 16) {
       mesa_loge("kbase: invalid CSF scoreboard slot count (%u)", scoreboard_slots);
       return false;
