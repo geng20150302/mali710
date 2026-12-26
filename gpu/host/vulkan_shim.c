@@ -153,12 +153,17 @@ static PFN_vkGetInstanceProcAddr open_icd_driver(const char* dir, const char* na
 
     PFN_vkGetInstanceProcAddr gipa =
         (PFN_vkGetInstanceProcAddr)dlsym(handle, "vk_icdGetInstanceProcAddr");
+    void* get_phys_proc_addr =
+        dlsym(handle, "vk_icdGetPhysicalDeviceProcAddr");
     PFN_vkIcdNegotiateLoaderICDInterfaceVersion negotiate =
         (PFN_vkIcdNegotiateLoaderICDInterfaceVersion)dlsym(
             handle, "vk_icdNegotiateLoaderICDInterfaceVersion");
-    if (!gipa || !negotiate) {
+    if (!gipa || !get_phys_proc_addr || !negotiate) {
         fprintf(stderr,
-                "libidroid_vulkan: %s is not an ICD (missing ICD entry points)\n", path);
+                "libidroid_vulkan: %s is not an application-loadable ICD "
+                "(GIPA=%s physical-device-GPA=%s negotiate=%s)\n",
+                path, gipa ? "yes" : "no", get_phys_proc_addr ? "yes" : "no",
+                negotiate ? "yes" : "no");
         dlclose(handle);
         return NULL;
     }
