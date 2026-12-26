@@ -8,8 +8,8 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-On ARM's proprietary driver, give every pipeline made against an
-ordered own-inputs subpass the rasterization-order blend flag, not only
+On Mali drivers that expose rasterization order (ARM's proprietary driver
+and Mesa PanVK), give every pipeline made against an ordered own-inputs subpass the rasterization-order blend flag, not only
 those whose fragment function reads an input attachment. No draw is
 then unflagged, so a read in place needs no by-region barrier after a
 draw that reads nothing; the first read of each rendering instance
@@ -52,7 +52,7 @@ index e7b7610b3e31e67009d38ce9afc969ccd5c09c2a..eb535015471e67b605537844cc0b8217
      /// Whether the own inputs form orders its colour reads in primitive order
      /// ([`floor::Capabilities::raster_order`]).
      pub(crate) raster_order: bool,
-+    /// [`raster_order`](Self::raster_order) on ARM's proprietary Mali driver: every pipeline made
++    /// [`raster_order`](Self::raster_order) on Mali drivers known to preserve primitive order (ARM's proprietary driver and Mesa PanVK): every pipeline made
 +    /// against an ordered subpass takes the rasterization-order blend flag, not only those that
 +    /// read input attachments, so no read in place but a rendering's first needs a by-region
 +    /// barrier inside it (`crate::render`, `RenderEncoder::in_place_ordered`). On Mali such a
@@ -91,7 +91,8 @@ index e7b7610b3e31e67009d38ce9afc969ccd5c09c2a..eb535015471e67b605537844cc0b8217
              tile_image_color_read: capabilities.tile_image_color_read,
              unified_layouts: capabilities.unified_layouts,
              raster_order: capabilities.raster_order,
-+            raster_order_all: capabilities.raster_order && arm_proprietary,
++            raster_order_all: capabilities.raster_order
+                && (arm_proprietary || driver == vk::DriverId::MESA_PANVK),
              shader_clip_distance: capabilities.features.core.shader_clip_distance == vk::TRUE,
              multi_viewport: capabilities.features.core.multi_viewport == vk::TRUE,
              render_passes,
