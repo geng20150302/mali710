@@ -169,11 +169,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: geng20150302/mali710
-          ref: main
+          ref: experiment/panvk-raster-order-barriers
           path: panvk-diagnostics
           sparse-checkout: |
             gpu/patches/panvk/prepare.sh
             gpu/patches/panvk/coexist.sh
+            gpu/patches/metal2vulkan/Runtime-order-every-Mali-own-inputs-pipeline-with-no.patch
             gpu/host/vulkan_shim.c
           sparse-checkout-cone-mode: false
 
@@ -181,9 +182,11 @@ jobs:
         run: |
           test -f panvk-diagnostics/gpu/patches/panvk/prepare.sh
           test -f panvk-diagnostics/gpu/host/vulkan_shim.c
-          mkdir -p gpu/patches/panvk
+          test -f panvk-diagnostics/gpu/patches/metal2vulkan/Runtime-order-every-Mali-own-inputs-pipeline-with-no.patch
+          mkdir -p gpu/patches/panvk gpu/patches/metal2vulkan
           cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
           cp panvk-diagnostics/gpu/host/vulkan_shim.c gpu/host/vulkan_shim.c
+          cp panvk-diagnostics/gpu/patches/metal2vulkan/Runtime-order-every-Mali-own-inputs-pipeline-with-no.patch gpu/patches/metal2vulkan/Runtime-order-every-Mali-own-inputs-pipeline-with-no.patch
           git diff --no-index /dev/null gpu/patches/panvk/prepare.sh || test "$?" -eq 1
           git diff --no-index /dev/null gpu/host/vulkan_shim.c || test "$?" -eq 1
 
