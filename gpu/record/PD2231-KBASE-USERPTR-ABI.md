@@ -90,3 +90,39 @@ A reduction in copy fallback alone is not sufficient: require repeated stable ru
 - PD2231 live-dump device tree and no-public-kernel-source note: https://github.com/laozhang-niubi/android_device_vivo_PD2231
 - Separate MT6993 MediaTek ioctl-layout investigation (reference only; not PD2231 ABI): https://github.com/zenithblue-oss/panvk-kbase-android/blob/main/worklogs/g615-dxvk/PROGRESS.md
 
+
+
+## Source confirmation from the pinned PanVK revision
+
+At PanVK `f43437501d8cd8c0733327adaf87d818d86ce64b`:
+
+- `src/panfrost/vulkan/panvk_vX_physical_device.c` advertises `VK_EXT_external_memory_dma_buf`, but does not advertise `VK_EXT_external_memory_host`.
+- `VK_EXT_rasterization_order_attachment_access` is conditional on `PAN_ARCH >= 10`; `VK_EXT_shader_tile_image` is conditional on `PAN_ARCH >= 9`. The G710's actual runtime extension list must be read from the device, not inferred from another Mali generation.
+- `src/panfrost/lib/kmod/kbase_kmod.c` implements Kbase `MEM_IMPORT` only for `BASE_MEM_IMPORT_TYPE_UMM` (type 2), with a dma-buf file descriptor. It does not implement `BASE_MEM_IMPORT_TYPE_USER_BUFFER` (type 3).
+- The runtime patch `Runtime-import-host-memory-non-coherently-on-PanVK-too` changes the runtime's memory-coherency policy; it does not add either the Vulkan extension or Kbase USER_BUFFER support.
+
+This makes the missing zero-copy host-pointer path a confirmed userspace implementation gap at this source pin. It does not establish whether the PD2231 vendor kernel accepts USER_BUFFER type 3.
+
+## Evidence from the two 2026-12-26 device captures
+
+The captured gpu-host runtime counters report:
+
+| Capture | Import attempts | Refused | Copied | Shadow copies |
+| --- | ---: | ---: | ---: | ---: |
+| 08:24 capture | 29 | 29 | 29 | 22 (24.0 MiB) |
+| 09:15 capture | 43 | 43 | 43 | 5,901 (1,200.2 MiB) |
+
+The captures also report shape-download and in-place operations refused for lack of import. The second capture shows that some workloads trigger substantial attachment shadow-copy traffic; this is a separate path from the missing host-pointer import and must be measured independently.
+
+## Bounded device probe
+
+The isolated PanVK build workflow compiles `gpu/tests/kbase-userptr-probe.c` as an arm64 Android executable and packages it beside the APK. It opens a fresh Kbase fd, performs the CSF 1.21 handshake, allocates one page, submits exactly one USER_BUFFER type-3 import using the public 24-byte ioctl layout, and never submits GPU work or tries alternate ioctl sizes. On success it verifies the returned mapping aliases the original page and immediately releases it.
+
+Run only with iDroid stopped, using a temporary root shell if required:
+
+```sh
+adb push kbase-userptr-probe /data/local/tmp/
+adb shell su -c 'chmod 755 /data/local/tmp/kbase-userptr-probe && /data/local/tmp/kbase-userptr-probe'
+```
+
+`ENOTTY` means the ioctl encoding/layout was not accepted, not that USER_BUFFER is definitely absent. `EINVAL` also does not prove absence. Do not enable or advertise `VK_EXT_external_memory_host` based only on a successful ioctl: PanVK still needs correct import, mapping, lifetime, pin/unpin and cache-coherency implementation plus repeated data-integrity and performance tests.
