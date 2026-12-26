@@ -1,9 +1,14 @@
 name: Build iDroid PanVK APK
+# Validate successful three-way PanVK patch application and build.
+# Trigger a baseline build for validation.
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/manual.yml'
+      - 'gpu/host/**'
+      - 'app/src/dev/idroid/panel/Gpu.java'
+      - 'tests/host/gpuperftest.cpp'
 permissions:
   contents: read
 jobs:
@@ -36,6 +41,10 @@ jobs:
           cd work/src/reims-vgpu
           rustup show
           rustup target add aarch64-linux-android
+      - name: Test GPU CPU-placement policy
+        run: |
+          g++ -std=gnu++20 -O2 -pthread tests/host/gpuperftest.cpp -o /tmp/gpuperftest
+          /tmp/gpuperftest
       - name: Build Android GPU stack
         run: |
           scripts/build-gpu.sh lib host driver
@@ -100,3 +109,5 @@ jobs:
           name: iDroid-PanVK-APK
           path: build/apk/idroid.apk
           if-no-files-found: error
+
+# Rebuild after portable source fetch timeout fix.

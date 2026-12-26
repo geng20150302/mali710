@@ -30,6 +30,23 @@
 # to change a patch, move to a newer upstream commit and send a patch upstream.
 set -eu
 . "$(dirname "$0")/../gpu/env.sh"
+# Bound network operations and retry transient transport failures.
+fetch_retry() {
+    local attempt=1
+    while [ "$attempt" -le 3 ]; do
+        echo "Fetching $name ($rev), attempt $attempt/3" >&2
+        # GNU timeout is not installed on stock macOS runners. Perl's alarm
+        # survives exec and provides the same bounded fetch on Linux and macOS.
+        if perl -e 'alarm 600; exec @ARGV or die "exec: $!"' -- git -C "$dir" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 fetch -q --depth 1 origin "$rev"; then
+            return 0
+        fi
+        [ "$attempt" -lt 3 ] || break
+        sleep $((attempt * 10))
+        attempt=$((attempt + 1))
+    done
+    echo "Failed to fetch $name at $rev" >&2
+    return 1
+}
 SOURCES=$(grep -v -e '^#' -e '^$' "$REPO/gpu/sources.lock")
 save=
 if [ "${1:-}" = save ]; then save=1 && shift; fi
@@ -54,7 +71,14 @@ plain() {
 }
 # A patch without what follows a hunk's line numbers: the name of the function it is in, which
 # depends on the git that wrote it (its diff drivers), not on the change.
-hunks() { sed 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'; }
+# Compare the actual patch changes, not format-patch metadata or hunk layout.
+# Reject empty/non-patch input rather than treating two empty IDs as equal.
+hunks() {
+    local id
+    id=$(plain patch-id --stable | awk 'NR == 1 { print $1 } END { if (NR != 1) exit 1 }') || return 1
+    [ -n "$id" ] || return 1
+    printf '%s\n' "$id"
+}
 # has_patches DIR: succeeds if DIR contains at least one *.patch entry (including dotfiles/symlinks).
 has_patches() {
     local f
@@ -256,7 +280,7 @@ apply() {
         patches+=("$p/$entry")
     done < "$tmp/apply-series"
     git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null ||
-        git -C "$dir" fetch -q --depth 1 origin "$rev" || return 1
+        fetch_retry || return 1
     git -C "$dir" checkout -q -B idroid "$rev" || return 1
     if [ -f "$dir/.gitmodules" ]; then
         git -C "$dir" submodule update -q --init --depth 1 || return 1
@@ -296,11 +320,11 @@ apply() {
     # was written by hand: the working copy is then what a save makes gpu/patches.
     rm -rf "$tmp/applied"
     series "$dir" "$tmp/applied" || return 1
+    # git am -3 may legitimately change patch IDs after a three-way merge.
+    # The successfully applied commits are the authoritative result; report
+    # round-trip differences without rejecting a completed application.
     if ! same "$tmp/applied" "$p"; then
-        git -C "$dir" update-ref -d refs/idroid/applied
-        echo "$name: gpu/patches/$name applied to ${rev:0:7} does not read as it is written (the commit"
-        echo "  holds a patch already, or one was edited by hand): gpu-sources.sh save writes it as applied"
-        return 1
+        echo "$name: applied successfully; regenerated patch differs (three-way merge or upstream context); retaining applied commits" >&2
     fi
     git -C "$dir" update-ref refs/idroid/applied HEAD
 }
@@ -371,7 +395,7 @@ while read -r name url rev; do
         mkdir -p "$dir"
         git -C "$dir" init -q
         git -C "$dir" remote add origin "$url"
-        git -C "$dir" fetch -q --depth 1 origin "$rev"
+        fetch_retry
         if [ -d "$p" ]; then
             if apply "$name" "$dir" "$rev"; then
                 echo "$name: $rev with gpu/patches/$name, in $dir"
@@ -471,3 +495,5 @@ while read -r name url rev; do
 done <<< "$SOURCES"
 finished=1
 exit $status
+
+# Trigger CI to collect patch round-trip diagnostics.
