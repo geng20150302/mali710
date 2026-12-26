@@ -126,3 +126,16 @@ adb shell su -c 'chmod 755 /data/local/tmp/kbase-userptr-probe && /data/local/tm
 ```
 
 `ENOTTY` means the ioctl encoding/layout was not accepted, not that USER_BUFFER is definitely absent. `EINVAL` also does not prove absence. Do not enable or advertise `VK_EXT_external_memory_host` based only on a successful ioctl: PanVK still needs correct import, mapping, lifetime, pin/unpin and cache-coherency implementation plus repeated data-integrity and performance tests.
+
+
+## Current diagnostic artifact (2026-12-26)
+
+Run #57 completed successfully: [GitHub Actions run](https://github.com/geng20150302/mali710/actions/runs/51948112420), [artifact](https://github.com/geng20150302/mali710/actions/runs/51948112420/artifacts/17912710250).
+
+- iDroid: 0.12.0, build 1498.
+- Package: `dev.idroid.panel.panvk` (coexists with the official package).
+- APK SHA-256: `6a84b9300bb0fde3b43b937dbd2bb9ec92337f5512d5e9f31cc5e8743b37b679`.
+- Source-built PanVK ICD SHA-256: `dee75f9865875a5d0e831081898114c53fe5daa8573fc8e05311b446d0019d8a`.
+- Probe: arm64 PIE executable, SHA-256 `4143c7ec81ba4008a0ff84680defafdcb6f0b8751fa23a0d2068d12fbf589c9b`.
+
+The artifact is built and packaged, but the probe has not yet been run on PD2231. The APK's device-extension and memory-type diagnostics also require a real device launch to produce their runtime log lines.
