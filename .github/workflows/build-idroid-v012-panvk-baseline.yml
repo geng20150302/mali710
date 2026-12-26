@@ -42,6 +42,7 @@ on:
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
       - 'gpu/host/vulkan_shim.c'
+      - 'gpu/tests/kbase-userptr-probe.c'
 
 # A pull request's newer push ends its older run. A run on main or a tag goes to its end: it is
 # the one whose kept builds (the caches below) every pull request reads, and ended early it keeps
