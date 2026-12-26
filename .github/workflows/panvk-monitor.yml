@@ -35,7 +35,7 @@ jobs:
       - name: Inspect PanVK build and write progress plan
         uses: actions/github-script@v7
         env:
-          PANVK_BRANCH: main
+          PANVK_BRANCH: ""
           MANUAL_RUN_ID: ${{ inputs.run_id }}
           COMPLETED_RUN_ID: ${{ github.event.workflow_run.id }}
         with:
@@ -51,11 +51,11 @@ jobs:
                 owner, repo, run_id: Number(requested)
               });
               run = response.data;
-              if (run.head_branch !== branch) run = null;
+              if (branch && run.head_branch !== branch) run = null;
             }
             if (!run) {
               const response = await github.rest.actions.listWorkflowRuns({
-                owner, repo, workflow_id: "build-idroid-v012-panvk-baseline.yml", branch, per_page: 20
+                owner, repo, workflow_id: "build-idroid-v012-panvk-baseline.yml", ...(branch ? { branch } : {}), per_page: 50
               });
               run = response.data.workflow_runs[0];
             }
