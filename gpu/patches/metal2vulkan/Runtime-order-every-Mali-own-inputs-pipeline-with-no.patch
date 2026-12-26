@@ -45,7 +45,6 @@ Signed-off-by: weishu <twsxtd@gmail.com>
  7 files changed, 65 insertions(+), 35 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index e7b7610b3e31e67009d38ce9afc969ccd5c09c2a..eb535015471e67b605537844cc0b8217b8562145 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -326,6 +326,15 @@ pub(crate) struct Core {
@@ -97,7 +96,6 @@ index e7b7610b3e31e67009d38ce9afc969ccd5c09c2a..eb535015471e67b605537844cc0b8217
              multi_viewport: capabilities.features.core.multi_viewport == vk::TRUE,
              render_passes,
 diff --git a/crates/metal2vulkan-runtime/src/render.rs b/crates/metal2vulkan-runtime/src/render.rs
-index 379a91f6494fad94db9a6343075aacf956ca4f75..f120d0e4a39d11c88422627b84d2cfed12dcf30d 100644
 --- a/crates/metal2vulkan-runtime/src/render.rs
 +++ b/crates/metal2vulkan-runtime/src/render.rs
 @@ -3649,8 +3649,10 @@ impl RenderCompiled {
@@ -114,7 +112,6 @@ index 379a91f6494fad94db9a6343075aacf956ca4f75..f120d0e4a39d11c88422627b84d2cfed
                          vk::PipelineColorBlendStateCreateFlags::RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXT,
                      );
 diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
-index 23f491a6310d9a239946d45d1e18028503d12356..7f217a22139d03c2f61f9337e2ea6ced260ec199 100644
 --- a/crates/metal2vulkan-runtime/src/render_encoder.rs
 +++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
 @@ -3255,6 +3255,9 @@ impl RenderCommandEncoder {
@@ -141,7 +138,6 @@ index 23f491a6310d9a239946d45d1e18028503d12356..7f217a22139d03c2f61f9337e2ea6ced
              self.fetch_colors = fetch_colors;
          }
 diff --git a/crates/metal2vulkan-runtime/src/tests/draw.rs b/crates/metal2vulkan-runtime/src/tests/draw.rs
-index d4db7e53cfca75f9b7dc82837395c01473327ce3..3aa741a0ded8b7b40a5f94614e27257a37fcd501 100644
 --- a/crates/metal2vulkan-runtime/src/tests/draw.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/draw.rs
 @@ -4208,9 +4208,9 @@ define internal void @_GLOBAL__sub_I_() section "air.static_init" {
@@ -203,7 +199,6 @@ index d4db7e53cfca75f9b7dc82837395c01473327ce3..3aa741a0ded8b7b40a5f94614e27257a
                          u64::from(looped && own_pixel)
                      },
 diff --git a/crates/metal2vulkan-runtime/src/tests/in_place_reads.rs b/crates/metal2vulkan-runtime/src/tests/in_place_reads.rs
-index c1f7968e452a637f88ab642e051e098083641522..444f759d703e11dea694589ba4548b6b09e9fd36 100644
 --- a/crates/metal2vulkan-runtime/src/tests/in_place_reads.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/in_place_reads.rs
 @@ -41,10 +41,9 @@ mod on_device {
@@ -288,7 +283,6 @@ index c1f7968e452a637f88ab642e051e098083641522..444f759d703e11dea694589ba4548b6b
                  }
                  let mut bytes = vec![0; (WIDE * WIDE * 4) as usize];
 diff --git a/crates/metal2vulkan-runtime/src/tests/pipeline_libraries.rs b/crates/metal2vulkan-runtime/src/tests/pipeline_libraries.rs
-index c0d74d88fcd6eefc4e64ed62b59c9749176c233e..65f07726ad253f82b5511eb2baa7120d3e9fe3be 100644
 --- a/crates/metal2vulkan-runtime/src/tests/pipeline_libraries.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/pipeline_libraries.rs
 @@ -260,8 +260,9 @@ mod on_device {
@@ -321,7 +315,6 @@ index c0d74d88fcd6eefc4e64ed62b59c9749176c233e..65f07726ad253f82b5511eb2baa7120d
                  );
              }
 diff --git a/crates/metal2vulkan/src/cache/mod.rs b/crates/metal2vulkan/src/cache/mod.rs
-index 206ba7245e1575609063d1ef7f4b7934222cfb55..5ee608d73d078d43500b03d1ef6144f4407635a5 100644
 --- a/crates/metal2vulkan/src/cache/mod.rs
 +++ b/crates/metal2vulkan/src/cache/mod.rs
 @@ -93,7 +93,7 @@ pub const ARTIFACT_FORMAT_VERSION: u32 = 636;
