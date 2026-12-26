@@ -34,6 +34,7 @@ on:
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
       - 'gpu/host/vulkan_shim.c'
+      - 'gpu/tests/kbase-userptr-probe.c'
   pull_request:
     branches: [main]
     paths:
@@ -181,12 +182,14 @@ jobs:
             gpu/patches/panvk/prepare.sh
             gpu/patches/panvk/coexist.sh
             gpu/host/vulkan_shim.c
+            gpu/tests/kbase-userptr-probe.c
           sparse-checkout-cone-mode: false
 
       - name: Install PanVK diagnostic overlay
         run: |
           test -f panvk-diagnostics/gpu/patches/panvk/prepare.sh
           test -f panvk-diagnostics/gpu/host/vulkan_shim.c
+          test -f panvk-diagnostics/gpu/tests/kbase-userptr-probe.c
           mkdir -p gpu/patches/panvk
           cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
           cp panvk-diagnostics/gpu/host/vulkan_shim.c gpu/host/vulkan_shim.c
@@ -393,6 +396,16 @@ jobs:
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: Build opt-in PD2231 Kbase USER_BUFFER probe
+        run: |
+          CC=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang)
+          test -x "$CC"
+          "$CC" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -D_FILE_OFFSET_BITS=64 \
+            panvk-diagnostics/gpu/tests/kbase-userptr-probe.c -o out/kbase-userptr-probe
+          readelf -h out/kbase-userptr-probe | grep -q 'AArch64'
+          file out/kbase-userptr-probe
+          (cd out && sha256sum kbase-userptr-probe | tee kbase-userptr-probe.sha256)
 
       - name: Android HID tests
         run: |
