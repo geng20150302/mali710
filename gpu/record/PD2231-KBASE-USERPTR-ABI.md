@@ -114,7 +114,7 @@ The captured gpu-host runtime counters report:
 
 The captures also report shape-download and in-place operations refused for lack of import. The second capture shows that some workloads trigger substantial attachment shadow-copy traffic; this is a separate path from the missing host-pointer import and must be measured independently.
 
-## Bouded device probe
+## Bounded device probe
 
 The isolated PanVK build workflow compiles `gpu/tests/kbase-userptr-probe.c` as an arm64 Android executable and packages it beside the APK. It opens a fresh Kbase fd, performs the CSF 1.21 handshake, allocates one page, submits exactly one USER_BUFFER type-3 import using the public 24-byte ioctl layout, and never submits GPU work or tries alternate ioctl sizes. On success it verifies the returned mapping aliases the original page and immediately releases it.
 
