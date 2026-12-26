@@ -351,6 +351,12 @@ jobs:
           PANVK_NOTICES="$RUNNER_TEMP/panvk-g710-NOTICES.txt"
           curl -fL "$PANVK_BASE/release/libvulkan_panfrost-android-aarch64.so" -o "$PANVK_FILE"
           echo "f550a0066d7c3cd1afbb9be0f84d643f6dc2ccf73f8f369216217593f2a0a187  $PANVK_FILE" | sha256sum --check -
+          for symbol in vk_icdGetInstanceProcAddr vk_icdGetPhysicalDeviceProcAddr vk_icdNegotiateLoaderICDInterfaceVersion; do
+            readelf --dyn-syms --wide "$PANVK_FILE" | grep -Eq "[[:space:]]${symbol}$" || {
+              echo "::error::PanVK ICD is missing required export: $symbol"
+              exit 1
+            }
+          done
           curl -fL "$PANVK_BASE/NOTICE.md" -o "$PANVK_NOTICES"
           for license in LICENSES/MIT.txt LICENSES/GPL-2.0.txt LICENSES/Linux-syscall-note.txt; do
             {
