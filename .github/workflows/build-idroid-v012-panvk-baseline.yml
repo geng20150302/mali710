@@ -30,7 +30,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, fix/panvk-instance-extension-diagnostics]
     paths:
       - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
       - 'gpu/patches/panvk/coexist.sh'
