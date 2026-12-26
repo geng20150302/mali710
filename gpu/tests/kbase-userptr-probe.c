@@ -33,6 +33,7 @@
 #define BASE_MEM_PROT_CPU_WR (1ull << 1)
 #define BASE_MEM_PROT_GPU_RD (1ull << 2)
 #define BASE_MEM_PROT_GPU_WR (1ull << 3)
+#define BASE_MEM_SAME_VA (1ull << 13)
 #define BASE_MEM_NEED_MMAP (1ull << 14)
 #define BASE_MEM_IMPORT_SHARED (1ull << 18)
 #define BASE_MEM_IMPORT_TYPE_USER_BUFFER 3u
@@ -192,7 +193,9 @@ int main(void)
            request.out.flags, request.out.gpu_va, request.out.va_pages);
 
     int cleanup_error = 0;
-    if (request.out.flags & BASE_MEM_NEED_MMAP) {
+    if (request.out.flags & BASE_MEM_SAME_VA) {
+        puts("user_buffer_import=same-VA; original mapping will release it");
+    } else if (request.out.flags & BASE_MEM_NEED_MMAP) {
         if (request.out.va_pages == 0 ||
             request.out.va_pages > (uint64_t)(SIZE_MAX / page)) {
             puts("result=import-accepted-but-invalid-mmap-size");
