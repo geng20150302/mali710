@@ -274,6 +274,14 @@ jobs:
               touch -r "$RUNNER_TEMP/index-time" $IDX
             fi
           else
+            # Preserve the exact post-series source state before retrying from a clean clone.
+            git -C work/src/metal2vulkan am --abort || true
+            echo "=== POST-PATCH-81 SOURCE SNAPSHOT ==="
+            git -C work/src/metal2vulkan log --oneline -4
+            for f in crates/metal2vulkan-runtime/src/device.rs crates/metal2vulkan-runtime/src/render.rs crates/metal2vulkan-runtime/src/render_encoder.rs crates/metal2vulkan-runtime/src/tests/draw.rs crates/metal2vulkan-runtime/src/tests/in_place_reads.rs crates/metal2vulkan-runtime/src/tests/pipeline_libraries.rs crates/metal2vulkan/src/cache/mod.rs; do
+              echo "=== $f ==="
+              sed -n '300,350p;1200,1320p;3200,3280p;3625,3675p;4185,4240p;4250,4380p;240,325p;85,110p' "work/src/metal2vulkan/$f" 2>/dev/null || true
+            done
             for d in work/src/reims-vgpu work/src/metal2vulkan; do
               git -C $d status --short | head -20
               git -C $d log --oneline -30 | cat || true
