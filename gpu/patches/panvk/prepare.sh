@@ -92,3 +92,4 @@ replace_once("""err_free_dev:
 """, "final failure log")
 
 path.write_text(src)
+PY
