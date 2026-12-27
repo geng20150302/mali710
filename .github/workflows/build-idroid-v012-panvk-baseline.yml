@@ -33,6 +33,7 @@ on:
       - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
+      - 'gpu/patches/panvk/**'
       - 'gpu/host/vulkan_shim.c'
       - 'gpu/tests/kbase-userptr-probe.c'
   pull_request:
@@ -41,6 +42,7 @@ on:
       - '.github/workflows/build-idroid-v012-panvk-baseline.yml'
       - 'gpu/patches/panvk/coexist.sh'
       - 'gpu/patches/panvk/prepare.sh'
+      - 'gpu/patches/panvk/**'
       - 'gpu/host/vulkan_shim.c'
       - 'gpu/tests/kbase-userptr-probe.c'
 
@@ -181,6 +183,8 @@ jobs:
           path: panvk-diagnostics
           sparse-checkout: |
             gpu/patches/panvk/prepare.sh
+            gpu/patches/panvk/series
+            gpu/patches/panvk/*.patch
             gpu/patches/panvk/coexist.sh
             gpu/host/vulkan_shim.c
             gpu/tests/kbase-userptr-probe.c
@@ -193,6 +197,12 @@ jobs:
           test -f panvk-diagnostics/gpu/tests/kbase-userptr-probe.c
           mkdir -p gpu/patches/panvk
           cp panvk-diagnostics/gpu/patches/panvk/prepare.sh gpu/patches/panvk/prepare.sh
+          test -f panvk-diagnostics/gpu/patches/panvk/series
+          cp panvk-diagnostics/gpu/patches/panvk/series gpu/patches/panvk/series
+          for patch in panvk-diagnostics/gpu/patches/panvk/*.patch; do
+            [ -f "$patch" ] || continue
+            cp "$patch" gpu/patches/panvk/
+          done
           cp panvk-diagnostics/gpu/host/vulkan_shim.c gpu/host/vulkan_shim.c
           git diff --no-index /dev/null gpu/patches/panvk/prepare.sh || test "$?" -eq 1
           git diff --no-index /dev/null gpu/host/vulkan_shim.c || test "$?" -eq 1
