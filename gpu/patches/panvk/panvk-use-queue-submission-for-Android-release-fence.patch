@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dajiben <yesiliwulan@gmail.com>
 Date: Thu, 24 Dec 2026 09:43:17 +0500
-Subject: [PATCH] panvk: use queue submission for Android release fences on
- kbase
+Subject: [PATCH] panvk: use queue submission for Android release fence
 
 The DRM payload copy callback requires DRM syncobjs and a DRM fd. kbase provides neither. Leave the callback unset there so the Vulkan Android runtime submits its wait and signal semaphores before exporting the release fence. DRM backends retain the fast path.
 
