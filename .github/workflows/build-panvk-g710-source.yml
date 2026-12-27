@@ -1,0 +1,121 @@
+name: Build PanVK G710 source candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-panvk-g710-source.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panvk-g710-source-candidate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PANVK_REPOSITORY: AkSinghSidhu/panvk-g710-mc10
+      PANVK_REVISION: 76ae8b9a4f3975628e041a70ed8a18726c5957cf
+      PANVK_PROFILE: g710-v10-csf
+      PANVK_API: '35'
+      NDK_VERSION: 28.2.13676358
+
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          path: integration
+
+      - name: Checkout pinned G710 PanVK source
+        uses: actions/checkout@v4
+        with:
+          repository: AkSinghSidhu/panvk-g710-mc10
+          ref: 76ae8b9a4f3975628e041a70ed8a18726c5957cf
+          path: panvk-source
+          fetch-depth: 1
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bison flex git pkg-config python3-pip python3-setuptools \
+            clang-20 llvm-20 llvm-20-dev libclang-20-dev \
+            libclc-20-dev libllvmspirvlib-20-dev spirv-tools \
+            glslang-tools zlib1g-dev libzstd-dev
+          python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "/usr/lib/llvm-20/bin" >> "$GITHUB_PATH"
+          test -x /usr/lib/llvm-20/bin/llvm-config
+          llvm-config-20 --version || /usr/lib/llvm-20/bin/llvm-config --version
+          pkg-config --modversion LLVMSPIRVLib
+
+      - name: Install pinned NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build from pinned source
+        working-directory: panvk-source
+        env:
+          PROFILE: g710-v10-csf
+          API: '35'
+        run: |
+          git rev-parse HEAD | tee ../source-revision.txt
+          test "$(git rev-parse HEAD)" = "$PANVK_REVISION"
+          ./scripts/build-g710.sh 2>&1 | tee ../panvk-source-build.log
+          SO="dist/android-$PROFILE/libvulkan_panfrost.so"
+          test -s "$SO"
+          ./scripts/validate-binary.sh --abi android "$SO" | tee ../panvk-static-validation.txt
+          readelf -h "$SO" | grep -q 'AArch64'
+          mkdir -p ../out
+          cp "$SO" ../out/libvulkan_panfrost.so
+          sha256sum ../out/libvulkan_panfrost.so | tee ../out/SHA256SUMS
+
+      - name: Record exact source and patch provenance
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("panvk-source")
+          lock = json.loads((root / "sources.lock").read_text())
+          profile = json.loads((root / "profiles/g710-v10-csf.json").read_text())
+          revision = (Path("source-revision.txt").read_text().strip())
+          provenance = {
+              "repository": "AkSinghSidhu/panvk-g710-mc10",
+              "repositoryRevision": revision,
+              "profile": profile["profile"],
+              "gpu": profile["gpu"],
+              "socId": profile["socId"],
+              "panArch": profile["panArch"],
+              "frontend": profile["frontend"],
+              "kernelInterface": profile["kernelInterface"],
+              "androidApi": 35,
+              "mesaRepository": lock["mesaRepo"],
+              "mesaCommit": lock["mesaCommit"],
+              "patchSeriesId": lock["patchSeriesId"],
+              "slimTreePatchSeriesId": lock["slimTree"]["patchSeriesId"]["g710-v10-csf"],
+              "warning": "This source tree's slim CSF patch series is not bit-identical to the full-series prebuilt release. This artifact is a separate candidate, not a replacement for the known-good baseline."
+          }
+          Path("out/PROVENANCE.json").write_text(json.dumps(provenance, indent=2) + "\n")
+          PY
+          cp panvk-source/NOTICE.md out/NOTICE.md
+          cp panvk-source/LICENSES/MIT.txt out/LICENSE-MIT.txt
+          cp panvk-static-validation.txt out/
+          cp panvk-source-build.log out/
+
+      - name: Upload source-built driver candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-g710-source-candidate
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
