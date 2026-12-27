@@ -39,8 +39,10 @@ jobs:
           path: panvk-source
           fetch-depth: 1
 
-      - name: Install Android NDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK command-line tools
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
 
       - name: Install native build dependencies
         run: |
