@@ -39,10 +39,10 @@ jobs:
           path: panvk-source
           fetch-depth: 1
 
-      - name: Verify Android SDK command-line tools
-        run: |
-          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
       - name: Install native build dependencies
         run: |
@@ -61,7 +61,7 @@ jobs:
 
       - name: Install pinned NDK
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          yes | sdkmanager --install "ndk;$NDK_VERSION" >/dev/null
           test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
