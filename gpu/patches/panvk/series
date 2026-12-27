@@ -1,0 +1,3 @@
+panvk-use-queue-submission-for-Android-release-fence.patch
+mtk-native-handle-diagnostics.patch
+panvk-fix-mmap-void-pointer-cast.patch
