@@ -1,6 +1,11 @@
 name: Build co-installable PanVK Lab APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-idroid-panvk-apk.yml'
+      - '.github/scripts/prepare-idroid-panvk.py'
   workflow_run:
     workflows: ["Build PanVK G710 source candidate"]
     types: [completed]
@@ -8,7 +13,8 @@ on:
     inputs:
       source_run_id:
         description: "Successful mali710 source-candidate Actions run ID"
-        required: true
+        required: false
+        default: '52114857977'
         type: string
 
 permissions:
@@ -21,13 +27,13 @@ concurrency:
 
 jobs:
   build-apk:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-latest
     timeout-minutes: 120
     env:
       IDROID_REVISION: 84de598348e94b9dc246fa59b4b42888b4da8d51
       NDK_VERSION: 29.0.14206865
-      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '52114857977' }}
 
     steps:
       - name: Checkout PanVK build tools
