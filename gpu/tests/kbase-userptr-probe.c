@@ -32,6 +32,7 @@
 #define BASE_MEM_PROT_CPU_WR (1ull << 1)
 #define BASE_MEM_PROT_GPU_RD (1ull << 2)
 #define BASE_MEM_PROT_GPU_WR (1ull << 3)
+#define BASE_MEM_CACHED_CPU (1ull << 12)
 #define BASE_MEM_SAME_VA (1ull << 13)
 #define BASE_MEM_NEED_MMAP (1ull << 14)
 #define BASE_MEM_IMPORT_SHARED (1ull << 18)
@@ -80,14 +81,14 @@ static void report_errno(const char *stage, int error)
     printf("stage=%s errno=%d (%s)\n", stage, error, strerror(error));
 }
 
-static int free_pending_import(int fd, uint64_t cookie)
+static int release_import(int fd, uint64_t gpu_addr)
 {
-    struct kbase_mem_free request = {.gpu_addr = cookie};
+    struct kbase_mem_free request = {.gpu_addr = gpu_addr};
     if (ioctl(fd, KBASE_IOCTL_MEM_FREE, &request) == 0) {
         puts("cleanup=MEM_FREE-cookie-ok");
         return 0;
     }
-    report_errno("MEM_FREE-cookie", errno);
+    report_errno("MEM_FREE-import", errno);
     return -1;
 }
 
@@ -166,7 +167,7 @@ int main(void)
     memset(&request, 0, sizeof(request));
     request.in.flags = BASE_MEM_PROT_CPU_RD | BASE_MEM_PROT_CPU_WR |
                        BASE_MEM_PROT_GPU_RD | BASE_MEM_PROT_GPU_WR |
-                       BASE_MEM_IMPORT_SHARED;
+                       BASE_MEM_CACHED_CPU | BASE_MEM_IMPORT_SHARED;
     request.in.phandle = (uint64_t)(uintptr_t)&user_buffer;
     request.in.type = BASE_MEM_IMPORT_TYPE_USER_BUFFER;
 
@@ -191,23 +192,10 @@ int main(void)
            " cookie_or_gpu_va=0x%" PRIx64 " pages=%" PRIu64 "\n",
            request.out.flags, request.out.gpu_va, request.out.va_pages);
 
-    int cleanup_error = 0;
-    if (request.out.flags & BASE_MEM_SAME_VA) {
-        puts("cleanup=original-buffer-munmap-will-release-SAME_VA-import");
-    } else if (request.out.flags & BASE_MEM_NEED_MMAP) {
-        /* The cookie is still pending. Kbase MEM_FREE accepts pending cookies and
-         * releases the import without mapping it or submitting any GPU work. */
-        if (free_pending_import(fd, request.out.gpu_va) != 0)
-            cleanup_error = 1;
-    } else {
-        struct kbase_mem_free release = {.gpu_addr = request.out.gpu_va};
-        if (ioctl(fd, KBASE_IOCTL_MEM_FREE, &release) != 0) {
-            report_errno("MEM_FREE-user-buffer", errno);
-            cleanup_error = 1;
-        } else {
-            puts("cleanup=MEM_FREE-user-buffer-ok");
-        }
-    }
+    /* USER_BUFFER imports return a pending region/cookie on 64-bit CSF.
+     * MEM_FREE releases the imported allocation and unpins its pages. Do not
+     * munmap the caller's original buffer as a substitute for releasing it. */
+    const int cleanup_error = release_import(fd, request.out.gpu_va) != 0;
 
     munmap(buffer, page);
     munmap(tracking, page);
