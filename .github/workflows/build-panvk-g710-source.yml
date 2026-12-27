@@ -52,7 +52,7 @@ jobs:
             clang-20 llvm-20 llvm-20-dev libclang-20-dev \
             libclc-20-dev libllvmspirvlib-20-dev spirv-tools \
             glslang-tools zlib1g-dev libzstd-dev libdrm-dev \
-            libxcb1-dev libx11-dev libxshmfence-dev
+            libxcb1-dev libx11-dev libx11-xcb-dev libxshmfence-dev
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "/usr/lib/llvm-20/bin" >> "$GITHUB_PATH"
