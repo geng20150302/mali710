@@ -116,7 +116,9 @@ The captures also report shape-download and in-place operations refused for lack
 
 ## Bounded device probe
 
-The isolated PanVK build workflow compiles `gpu/tests/kbase-userptr-probe.c` as an arm64 Android executable and packages it beside the APK. It opens a fresh Kbase fd, performs the CSF 1.21 handshake, allocates one page, submits exactly one USER_BUFFER type-3 import using the public 24-byte ioctl layout, and never submits GPU work or tries alternate ioctl sizes. On success it verifies the returned mapping aliases the original page and immediately releases it.
+**Probe correction (2026-12-27):** ARM Kbase requires `BASE_MEM_CACHED_CPU` on every `USER_BUFFER` import; the kernel explicitly rejects type 3 without it. The first probe revision omitted this input flag, so an `EINVAL` from that revision would have been a false negative for the ABI. The current probe sets `BASE_MEM_CACHED_CPU` (bit 12), keeps the page-aligned one-page buffer, and releases every successful import with `MEM_FREE` before unmapping the caller's original buffer. It does not treat `munmap()` of the original buffer as a substitute for releasing the Kbase import.
+
+The isolated PanVK build workflow compiles `gpu/tests/kbase-userptr-probe.c` as an arm64 Android executable and packages it beside the APK. It opens a fresh Kbase fd, performs the CSF 1.21 handshake, allocates one page, submits exactly one USER_BUFFER type-3 import using the public 24-byte ioctl layout with the required CPU-cached flag, and never submits GPU work or tries alternate ioctl sizes. On success it immediately releases the returned Kbase allocation with MEM_FREE.
 
 Run only with iDroid stopped, using a temporary root shell if required:
 
@@ -128,14 +130,15 @@ adb shell su -c 'chmod 755 /data/local/tmp/kbase-userptr-probe && /data/local/tm
 `ENOTTY` means the ioctl encoding/layout was not accepted, not that USER_BUFFER is definitely absent. `EINVAL` also does not prove absence. Do not enable or advertise `VK_EXT_external_memory_host` based only on a successful ioctl: PanVK still needs correct import, mapping, lifetime, pin/unpin and cache-coherency implementation plus repeated data-integrity and performance tests.
 
 
-## Current diagnostic artifact (2026-12-26)
+## Current diagnostic artifact (2026-12-27)
 
-Run #57 completed successfully: [GitHub Actions run](https://github.com/geng20150302/mali710/actions/runs/51948112420), [artifact](https://github.com/geng20150302/mali710/actions/runs/51948112420/artifacts/17912710250).
+Run #61 completed successfully with a source-built PanVK ICD: [GitHub Actions run](https://github.com/geng20150302/mali710/actions/runs/52051863344), [artifact](https://github.com/geng20150302/mali710/actions/runs/52051863344/artifacts/17953141817). The driver cache missed and the `Turnip, PanVK and libadrenotools` build step ran; the separate reims-vgpu distribution cache hit, so the `GPU sources`/`GPU library` steps were skipped. The built ICD SHA-256 is recorded in the workflow log below.
 
 - iDroid: 0.12.0, build 1498.
 - Package: `dev.idroid.panel.panvk` (coexists with the official package).
 - APK SHA-256: `6a84b9300bb0fde3b43b937dbd2bb9ec92337f5512d5e9f31cc5e8743b37b679`.
-- Source-built PanVK ICD SHA-256: `dee75f9865875a5d0e831081898114c53fe5daa8573fc8e05311b446d0019d8a`.
-- Probe: arm64 PIE executable, SHA-256 `4143c7ec81ba4008a0ff84680defafdcb6f0b8751fa23a0d2068d12fbf589c9b`.
+- Source-built PanVK ICD SHA-256 (Run #61): `dee75f9865875a5d0e831081898114c53fe5daa8573fc8e05311b446d0019d8a`.
+- Previous probe binary SHA-256 (Run #57, missing `BASE_MEM_CACHED_CPU`): `4143c7ec81ba4008a0ff84680defafdcb6f0b8751fa23a0d2068d12fbf589c9b`. Do not use this older probe to conclude USER_BUFFER support is absent.
+- Corrected probe source commit: `6bdb0f7ad55153ec6dd7d2ce9c33cb91c73a4166`; its replacement binary will be in the next successful workflow artifact.
 
 The artifact is built and packaged, but the probe has not yet been run on PD2231. The APK's device-extension and memory-type diagnostics also require a real device launch to produce their runtime log lines.
