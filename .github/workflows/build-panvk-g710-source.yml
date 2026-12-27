@@ -51,7 +51,7 @@ jobs:
             bison flex git pkg-config python3-pip python3-setuptools \
             clang-20 llvm-20 llvm-20-dev libclang-20-dev \
             libclc-20-dev libllvmspirvlib-20-dev spirv-tools \
-            glslang-tools zlib1g-dev libzstd-dev
+            glslang-tools zlib1g-dev libzstd-dev libdrm-dev
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "/usr/lib/llvm-20/bin" >> "$GITHUB_PATH"
