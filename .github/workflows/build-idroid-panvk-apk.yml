@@ -1,0 +1,214 @@
+name: Build co-installable PanVK Lab APK
+
+on:
+  workflow_run:
+    workflows: ["Build PanVK G710 source candidate"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful mali710 source-candidate Actions run ID"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: panvk-lab-apk
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      IDROID_REVISION: 84de598348e94b9dc246fa59b4b42888b4da8d51
+      NDK_VERSION: 29.0.14206865
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+
+    steps:
+      - name: Checkout PanVK build tools
+        uses: actions/checkout@v4
+        with:
+          path: panvk-tools
+
+      - name: Checkout iDroid 0.12 source
+        uses: actions/checkout@v4
+        with:
+          repository: tiann/iDroid
+          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          path: idroid
+          fetch-depth: 0
+
+      - name: Download source-built PanVK candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: panvk-g710-source-candidate
+          path: panvk-candidate
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify candidate and prepare Android licenses
+        run: |
+          set -euo pipefail
+          test -s panvk-candidate/libvulkan_panfrost.so
+          test -s panvk-candidate/NOTICE.md
+          test -s panvk-candidate/PROVENANCE.json
+          (cd panvk-candidate && sha256sum -c SHA256SUMS)
+          grep -q '"repositoryRevision": "76ae8b9a4f3975628e041a70ed8a18726c5957cf"' panvk-candidate/PROVENANCE.json
+          grep -q '"panArch": 10' panvk-candidate/PROVENANCE.json
+          file panvk-candidate/libvulkan_panfrost.so
+          cat panvk-candidate/NOTICE.md panvk-candidate/LICENSE-MIT.txt > panvk-candidate/PANVK-NOTICES.txt
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install host build tools
+        run: |
+          brew install cmake ninja pkg-config glslang bison flex llvm meson
+          python3 -m pip install --user --break-system-packages mako packaging pyyaml
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Set up Java, Go and Rust
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Set up Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: aarch64-linux-android
+
+      - name: Prepare isolated PanVK Lab source
+        working-directory: idroid
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$IDROID_REVISION"
+          python3 ../panvk-tools/.github/scripts/prepare-idroid-panvk.py
+          # The upstream build script builds Turnip when TURNIP is unset. This
+          # Mali-only test package deliberately omits Turnip and retains PanVK.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/build-gpu.sh")
+          s = p.read_text()
+          old_copy = '''    if [ -n "${TURNIP:-}" ]; then
+            if [ ! -s "${TURNIP_NOTICES:-}" ]; then
+                echo "TURNIP=$TURNIP needs TURNIP_NOTICES=FILE: its Mesa, and the copyright notices and terms of what is built into it" >&2
+                exit 1
+            fi
+            cp "$TURNIP" "$D/libvulkan_freedreno.so"
+        else
+            build_turnip "$D"
+        fi'''
+          new_copy = '''    if [ "${TURNIP:-}" = none ]; then
+            rm -f "$D/libvulkan_freedreno.so"
+        elif [ -n "${TURNIP:-}" ]; then
+            if [ ! -s "${TURNIP_NOTICES:-}" ]; then
+                echo "TURNIP=$TURNIP needs TURNIP_NOTICES=FILE" >&2
+                exit 1
+            fi
+            cp "$TURNIP" "$D/libvulkan_freedreno.so"
+        else
+            build_turnip "$D"
+        fi'''
+          if old_copy not in s:
+              raise SystemExit("could not locate Turnip build branch; refusing fuzzy edit")
+          s = s.replace(old_copy, new_copy, 1)
+          old_notice = '''        if [ -n "${TURNIP:-}" ]; then
+            echo "== Turnip (libvulkan_freedreno.so), built elsewhere"
+            cat "$TURNIP_NOTICES"; echo
+        else
+            echo "== Mesa $(cat "$GPU_SRC/mesa/VERSION" 2>/dev/null) (Turnip, libvulkan_freedreno.so)"
+            cat "$GPU_SRC/mesa/docs/license.rst"; echo
+            mesa_notices "$GPU_OUT/mesa/build" "$GPU_SRC/mesa/licenses" "$GPU_SRC/mesa"
+        fi'''
+          new_notice = '''        if [ "${TURNIP:-}" = none ]; then
+            :
+        elif [ -n "${TURNIP:-}" ]; then
+            echo "== Turnip (libvulkan_freedreno.so), built elsewhere"
+            cat "$TURNIP_NOTICES"; echo
+        else
+            echo "== Mesa $(cat "$GPU_SRC/mesa/VERSION" 2>/dev/null) (Turnip, libvulkan_freedreno.so)"
+            cat "$GPU_SRC/mesa/docs/license.rst"; echo
+            mesa_notices "$GPU_OUT/mesa/build" "$GPU_SRC/mesa/licenses" "$GPU_SRC/mesa"
+        fi'''
+          if old_notice not in s:
+              raise SystemExit("could not locate Turnip notice branch; refusing fuzzy edit")
+          p.write_text(s.replace(old_notice, new_notice, 1))
+          PY
+
+      - name: Build iDroid GPU host and bundle with source PanVK
+        working-directory: idroid
+        env:
+          PANVK: ${{ github.workspace }}/panvk-candidate/libvulkan_panfrost.so
+          PANVK_NOTICES: ${{ github.workspace }}/panvk-candidate/PANVK-NOTICES.txt
+          TURNIP: none
+        run: |
+          set -euo pipefail
+          scripts/gpu-sources.sh
+          PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" scripts/build-gpu.sh lib bundle host
+          PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" TURNIP=none scripts/build-gpu.sh driver
+
+      - name: Build iDroid components and APK
+        working-directory: idroid
+        run: |
+          set -euo pipefail
+          scripts/build.sh
+          scripts/build-camera.sh
+          scripts/build-audio.sh
+          scripts/build-dns.sh
+          scripts/build-installer.sh
+          scripts/build-apk.sh
+          APK="$(find build/apk -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mkdir -p ../apk-out
+          cp "$APK" ../apk-out/panvk-lab-unsigned.apk
+          cp build/gpu/driver/libvulkan_panfrost.so ../apk-out/
+          cp build/gpu/host/LICENSES.txt ../apk-out/GPU-LICENSES.txt
+          cp ../panvk-candidate/PROVENANCE.json ../apk-out/PANVK-PROVENANCE.json
+          cp ../panvk-candidate/SHA256SUMS ../apk-out/PANVK-SHA256SUMS
+          shasum -a 256 ../apk-out/panvk-lab-unsigned.apk > ../apk-out/APK-SHA256SUMS
+
+      - name: Sign and verify co-installable APK
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/panvk-lab.keystore" \
+            -alias panvklab -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=PanVK Lab Test, O=Private Test Build, C=US"
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/zipalign" -p -f 4 apk-out/panvk-lab-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/panvk-lab.keystore" --ks-key-alias panvklab \
+            --ks-pass pass:android --key-pass pass:android \
+            --out apk-out/panvk-lab.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs apk-out/panvk-lab.apk
+          BADGING="$("$BT/aapt" dump badging apk-out/panvk-lab.apk)"
+          echo "$BADGING" | grep -q "package: name='dev.idroid.panel.panvk'"
+          unzip -l apk-out/panvk-lab.apk | grep -q 'lib/arm64-v8a/libvulkan_panfrost.so'
+          APK_DRIVER_SHA="$(unzip -p apk-out/panvk-lab.apk lib/arm64-v8a/libvulkan_panfrost.so | shasum -a 256 | awk '{print $1}')"
+          CANDIDATE_SHA="$(shasum -a 256 panvk-candidate/libvulkan_panfrost.so | awk '{print $1}')"
+          test "$APK_DRIVER_SHA" = "$CANDIDATE_SHA"
+          shasum -a 256 apk-out/panvk-lab.apk > apk-out/APK-SHA256SUMS
+
+      - name: Upload co-installable PanVK Lab APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-lab-idroid-0.12-test-apk
+          path: apk-out/
+          if-no-files-found: error
+          retention-days: 30
