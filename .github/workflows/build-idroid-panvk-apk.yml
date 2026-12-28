@@ -2,10 +2,11 @@ name: Build co-installable PanVK Lab APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, panvk-v013-range64-experiment]
     paths:
       - '.github/workflows/build-idroid-panvk-apk.yml'
       - '.github/scripts/prepare-idroid-panvk.py'
+      - '.github/scripts/enable-reims-range64.py'
   workflow_run:
     workflows: ["Build PanVK G710 source candidate"]
     types: [completed]
@@ -139,6 +140,15 @@ jobs:
             test -d "$libdir"
             printf 'Verified %s: %s\n' "$toolchain" "$libdir"
           done
+
+          # Experimental, isolated port: retain v0.13's chunk-rounded range logic,
+          # but raise its per-side disjoint-run cap from 16 to 64.
+          python3 ../panvk-tools/.github/scripts/enable-reims-range64.py
+          (
+            cd work/src/reims-vgpu
+            CARGO_TARGET_DIR="$RUNNER_TEMP/reims-range64-test" \
+              cargo test -p reims-vgpu-vulkan --lib sync_ranges_keep_more_than_sixteen_disjoint_runs
+          )
 
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" scripts/build-gpu.sh lib bundle host
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" TURNIP=none scripts/build-gpu.sh driver
