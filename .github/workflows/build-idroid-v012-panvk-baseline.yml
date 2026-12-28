@@ -282,7 +282,7 @@ jobs:
             rustup target add --toolchain "$toolchain" aarch64-linux-android
             libdir="$(rustup run "$toolchain" rustc --print target-libdir --target aarch64-linux-android)"
             test -d "$libdir"
-            printf 'Verified %s: %s\\n' "$toolchain" "$libdir"
+            printf 'Verified %s: %s\n' "$toolchain" "$libdir"
           done
 
       - name: ikernel
