@@ -31,7 +31,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     env:
-      IDROID_REVISION: 84de598348e94b9dc246fa59b4b42888b4da8d51
+      IDROID_REVISION: 4303b0f16d2c339d9c2df44ad9711fa0fa5d4673
       NDK_VERSION: 29.0.14206865
       SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '52114857977' }}
 
@@ -41,11 +41,11 @@ jobs:
         with:
           path: panvk-tools
 
-      - name: Checkout iDroid 0.12 source
+      - name: Checkout iDroid v0.13.0 source
         uses: actions/checkout@v4
         with:
           repository: tiann/iDroid
-          ref: 84de598348e94b9dc246fa59b4b42888b4da8d51
+          ref: 4303b0f16d2c339d9c2df44ad9711fa0fa5d4673
           path: idroid
           fetch-depth: 0
 
@@ -189,7 +189,7 @@ jobs:
       - name: Upload co-installable PanVK Lab APK
         uses: actions/upload-artifact@v4
         with:
-          name: panvk-lab-idroid-0.12-test-apk
+          name: panvk-lab-idroid-0.13.0-test-apk
           path: apk-out/
           if-no-files-found: error
           retention-days: 30
