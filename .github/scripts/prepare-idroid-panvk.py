@@ -33,26 +33,17 @@ if len(gpu_candidates) != 1:
     raise SystemExit(f"expected one Gpu.java, found {len(gpu_candidates)}")
 gpu = gpu_candidates[0]
 text = gpu.read_text(encoding="utf-8")
-needle = '                    "--env", "MESA_VK_ENABLE_SUBMIT_THREAD=1",\n'
-if "MUGUET_BC_SOFT=1" not in text:
-    if needle not in text:
-        raise SystemExit("PanVK argument insertion point changed; refusing fuzzy edit")
-    text = text.replace(
-        needle,
-        needle
-        + '                    "--env", "MUGUET_BC_SOFT=1",\n'
-        + '                    "--env", "MUGUET_NO_TIMELINE=1",\n',
-        1,
-    )
-gpu.write_text(text, encoding="utf-8")
+gpu_text = gpu.read_text(encoding="utf-8")
 
 manifest_text = manifest.read_text(encoding="utf-8")
-gpu_text = gpu.read_text(encoding="utf-8")
 assert f'package="{new}"' in manifest_text
 assert 'android:label="PanVK Lab"' in manifest_text
 assert 'android:icon=' not in manifest_text
-assert "MUGUET_BC_SOFT=1" in gpu_text and "MUGUET_NO_TIMELINE=1" in gpu_text
-print("Prepared co-installable PanVK Lab package with G710 BC/timeline workarounds.")
+# MUGUET_* flags belong to a separate wgpu-based application and are not
+# consumed by iDroid's Metal2Vulkan runtime or the PanVK ICD.
+assert "MUGUET_BC_SOFT=1" not in gpu_text
+assert "MUGUET_NO_TIMELINE=1" not in gpu_text
+print("Prepared co-installable PanVK Lab package without unrelated MUGUET_* flags.")
 
 # The upstream GPU build script builds Turnip when TURNIP is unset. This
 # Mali-only PanVK Lab package explicitly disables Turnip without falsifying
