@@ -37,6 +37,38 @@ sed -i '/"--env", "PANVK_DEBUG=startup",/a\                    "--env", "IDROID_
 sed -i 's|--manifest app/AndroidManifest.xml --java|--manifest app/AndroidManifest.xml --rename-manifest-package dev.idroid.panel.panvk --java|' \
   scripts/build-apk.sh
 
+# Give PanVK a persistent, app-private shader cache. The driver's default /data/.cache
+# is not writable in an Android app namespace; without this, every launch recompiles shaders.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("app/src/dev/idroid/panel/Gpu.java")
+s = p.read_text()
+def once(old, new, label):
+    global s
+    n = s.count(old)
+    if n != 1:
+        raise SystemExit(f"PanVK shader cache overlay: expected one {label}, found {n}")
+    s = s.replace(old, new, 1)
+once('List<String> command(String libs, File host, TurnipMode turnip) {',
+      'List<String> command(String libs, File host, TurnipMode turnip, File shaderCache) {', 'Attempt.command signature')
+once('cmd.addAll(driver(libs, driver, turnip));',
+      'cmd.addAll(driver(libs, driver, turnip, shaderCache));', 'driver call')
+once('private static List<String> driver(String libs, Driver drv, TurnipMode turnip) {',
+      'private static List<String> driver(String libs, Driver drv, TurnipMode turnip, File shaderCache) {', 'driver signature')
+once('"--env", "MESA_VK_ENABLE_SUBMIT_THREAD=1",\n                    "--driver", libs);',
+      '"--env", "MESA_VK_ENABLE_SUBMIT_THREAD=1",\n                    "--env", "MESA_SHADER_CACHE_DIR=" + shaderCache.getAbsolutePath(),\n                    "--driver", libs);', 'PanVK environment')
+old = 'new File(dir, "tmp").mkdirs();'
+if s.count(old) != 2:
+    raise SystemExit(f"PanVK shader cache overlay: expected two GPU temp-dir setup sites, found {s.count(old)}")
+s = s.replace(old, old + '\n        File shaderCache = new File(dir, "mesa-cache");\n        shaderCache.mkdirs();')
+old = 'a.command(libs, host, policy.turnip)'
+if s.count(old) != 2:
+    raise SystemExit(f"PanVK shader cache overlay: expected two command call sites, found {s.count(old)}")
+s = s.replace(old, 'a.command(libs, host, policy.turnip, shaderCache)')
+p.write_text(s)
+PY
+
+grep -q 'MESA_SHADER_CACHE_DIR=' app/src/dev/idroid/panel/Gpu.java
 grep -q 'android:authorities="dev.idroid.panel.panvk.logs"' app/AndroidManifest.xml
 grep -q 'android:authorities="dev.idroid.panel.panvk.privilege"' app/AndroidManifest.xml
 grep -q 'android:authorities="dev.idroid.panel.panvk.shizuku"' app/AndroidManifest.xml
