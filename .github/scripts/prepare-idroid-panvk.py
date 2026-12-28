@@ -52,3 +52,44 @@ assert f'package="{new}"' in manifest_text
 assert 'android:label="PanVK Lab"' in manifest_text
 assert "MUGUET_BC_SOFT=1" in gpu_text and "MUGUET_NO_TIMELINE=1" in gpu_text
 print("Prepared co-installable PanVK Lab package with G710 BC/timeline workarounds.")
+
+# The upstream GPU build script builds Turnip when TURNIP is unset. This
+# Mali-only PanVK Lab package explicitly disables Turnip without falsifying
+# Vulkan capabilities or touching the device's system driver.
+build_gpu = root / "scripts/build-gpu.sh"
+source = build_gpu.read_text(encoding="utf-8")
+
+driver_start = source.index("    if [ -n \"${TURNIP:-}\" ]; then", source.index("build_driver()"))
+driver_end = source.index('    if [ "${PANVK:-}"', driver_start)
+driver_block = """    if [ "${TURNIP:-}" = none ]; then
+        rm -f "$D/libvulkan_freedreno.so"
+    elif [ -n "${TURNIP:-}" ]; then
+        if [ ! -s "${TURNIP_NOTICES:-}" ]; then
+            echo "TURNIP=$TURNIP needs TURNIP_NOTICES=FILE" >&2
+            exit 1
+        fi
+        cp "$TURNIP" "$D/libvulkan_freedreno.so"
+    else
+        build_turnip "$D"
+    fi
+"""
+source = source[:driver_start] + driver_block + source[driver_end:]
+
+notice_start = source.index('        if [ -n "${TURNIP:-}" ]; then', driver_start + len(driver_block))
+notice_end = source.index('        if [ "${PANVK:-}"', notice_start)
+notice_block = """        if [ "${TURNIP:-}" = none ]; then
+            :
+        elif [ -n "${TURNIP:-}" ]; then
+            echo "== Turnip (libvulkan_freedreno.so), built elsewhere"
+            cat "$TURNIP_NOTICES"; echo
+        else
+            echo "== Mesa $(cat "$GPU_SRC/mesa/VERSION" 2>/dev/null) (Turnip, libvulkan_freedreno.so)"
+            cat "$GPU_SRC/mesa/docs/license.rst"; echo
+            mesa_notices "$GPU_OUT/mesa/build" "$GPU_SRC/mesa/licenses" "$GPU_SRC/mesa"
+        fi
+"""
+source = source[:notice_start] + notice_block + source[notice_end:]
+if 'if [ "${TURNIP:-}" = none ]' not in source:
+    raise SystemExit("Turnip=none branch was not inserted")
+build_gpu.write_text(source, encoding="utf-8")
+print("Prepared Mali-only PanVK Lab package; Turnip build and notices are explicitly omitted.")
