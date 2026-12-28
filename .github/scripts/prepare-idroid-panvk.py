@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a co-installable private PanVK test build from a pinned iDroid checkout."""
+"""Prepare a co-installable PanVK Lab build from the pinned iDroid v0.13.0 checkout."""
 from pathlib import Path
 
 root = Path.cwd()
@@ -24,8 +24,10 @@ for base_name in ("app", "kernel", "gpu", "scripts"):
 manifest = root / "app/AndroidManifest.xml"
 text = manifest.read_text(encoding="utf-8")
 text = text.replace('android:label="iDroid"', 'android:label="PanVK Lab"')
-text = text.replace('android:icon="@mipmap/ic_launcher"',
-                    'android:icon="@android:drawable/ic_menu_manage"')
+# Do not point at an Android framework drawable: aapt cannot resolve it as
+# an application resource on all build-tools versions. The app icon is optional.
+text = text.replace('        android:icon="@mipmap/ic_launcher"\\n', '')
+text = text.replace('        android:icon="@android:drawable/ic_menu_manage"\\n', '')
 manifest.write_text(text, encoding="utf-8")
 
 gpu_candidates = list((root / "app/src").rglob("Gpu.java"))
@@ -50,6 +52,7 @@ manifest_text = manifest.read_text(encoding="utf-8")
 gpu_text = gpu.read_text(encoding="utf-8")
 assert f'package="{new}"' in manifest_text
 assert 'android:label="PanVK Lab"' in manifest_text
+assert 'android:icon=' not in manifest_text
 assert "MUGUET_BC_SOFT=1" in gpu_text and "MUGUET_NO_TIMELINE=1" in gpu_text
 print("Prepared co-installable PanVK Lab package with G710 BC/timeline workarounds.")
 
