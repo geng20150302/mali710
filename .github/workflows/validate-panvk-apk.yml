@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/validate-panvk-apk.yml'
+      - '.github/workflows/build-idroid-panvk-apk.yml'
+      - '.github/scripts/prepare-idroid-panvk.py'
   workflow_dispatch:
 
 permissions:
