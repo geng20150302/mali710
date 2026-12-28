@@ -113,13 +113,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$IDROID_REVISION"
           python3 ../panvk-tools/.github/scripts/prepare-idroid-panvk.py
 
-      - name: Install Android target for the pinned iDroid Rust toolchain
-        working-directory: idroid
-        run: |
-          set -euo pipefail
-          rustup target add aarch64-linux-android
-          rustup target list --installed | grep -qx 'aarch64-linux-android'
-
       - name: Build iDroid GPU host and bundle with source PanVK
         working-directory: idroid
         env:
@@ -132,6 +125,21 @@ jobs:
           # Do not initialize gpu/sources.lock's PanVK checkout here: that would reapply
           # iDroid's unrelated PanVK patch overlay and can fail before packaging the candidate.
           scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools
+
+          # Each GPU Rust crate carries its own rust-toolchain.toml. Installing the target
+          # before these checkouts exist silently targets the runner's default toolchain,
+          # not the pinned toolchain Cargo selects inside the crate directory.
+          for crate in work/src/reims-vgpu work/src/metal2vulkan; do
+            test -f "$crate/rust-toolchain.toml"
+            toolchain="$(python3 -c 'import pathlib,tomllib,sys; print(tomllib.loads(pathlib.Path(sys.argv[1]).read_text())["toolchain"]["channel"])' "$crate/rust-toolchain.toml")"
+            echo "Preparing Android Rust target for $crate ($toolchain)"
+            rustup toolchain install "$toolchain" --profile minimal --component rust-src
+            rustup target add --toolchain "$toolchain" aarch64-linux-android
+            libdir="$(rustup run "$toolchain" rustc --print target-libdir --target aarch64-linux-android)"
+            test -d "$libdir"
+            printf 'Verified %s: %s\n' "$toolchain" "$libdir"
+          done
+
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" scripts/build-gpu.sh lib bundle host
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" TURNIP=none scripts/build-gpu.sh driver
 
