@@ -24,10 +24,8 @@ for base_name in ("app", "kernel", "gpu", "scripts"):
 manifest = root / "app/AndroidManifest.xml"
 text = manifest.read_text(encoding="utf-8")
 text = text.replace('android:label="iDroid"', 'android:label="PanVK Lab"')
-# Do not point at an Android framework drawable: aapt cannot resolve it as
-# an application resource on all build-tools versions. The app icon is optional.
-text = text.replace('        android:icon="@mipmap/ic_launcher"\\n', '')
-text = text.replace('        android:icon="@android:drawable/ic_menu_manage"\\n', '')
+# The launcher icon is optional; omit it rather than referencing a framework drawable.
+text = "\\n".join(line for line in text.splitlines() if "android:icon=" not in line) + "\\n"
 manifest.write_text(text, encoding="utf-8")
 
 gpu_candidates = list((root / "app/src").rglob("Gpu.java"))
