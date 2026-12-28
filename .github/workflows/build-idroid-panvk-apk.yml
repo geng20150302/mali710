@@ -113,6 +113,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$IDROID_REVISION"
           python3 ../panvk-tools/.github/scripts/prepare-idroid-panvk.py
 
+      - name: Install Android target for the pinned iDroid Rust toolchain
+        working-directory: idroid
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android
+          rustup target list --installed | grep -qx 'aarch64-linux-android'
+
       - name: Build iDroid GPU host and bundle with source PanVK
         working-directory: idroid
         env:
