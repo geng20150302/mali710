@@ -169,7 +169,10 @@ jobs:
           TURNIP: none
         run: |
           set -euo pipefail
-          scripts/gpu-sources.sh
+          # The PanVK ICD is supplied by the separately built, hash-verified candidate.
+          # Do not initialize gpu/sources.lock's PanVK checkout here: that would reapply
+          # iDroid's unrelated PanVK patch overlay and can fail before packaging the candidate.
+          scripts/gpu-sources.sh reims-vgpu metal2vulkan libadrenotools
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" scripts/build-gpu.sh lib bundle host
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" TURNIP=none scripts/build-gpu.sh driver
 
