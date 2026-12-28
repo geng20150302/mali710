@@ -109,57 +109,6 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$IDROID_REVISION"
           python3 ../panvk-tools/.github/scripts/prepare-idroid-panvk.py
-          # The upstream build script builds Turnip when TURNIP is unset. This
-          # Mali-only test package deliberately omits Turnip and retains PanVK.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("scripts/build-gpu.sh")
-          s = p.read_text()
-          old_copy = '''    if [ -n "${TURNIP:-}" ]; then
-            if [ ! -s "${TURNIP_NOTICES:-}" ]; then
-                echo "TURNIP=$TURNIP needs TURNIP_NOTICES=FILE: its Mesa, and the copyright notices and terms of what is built into it" >&2
-                exit 1
-            fi
-            cp "$TURNIP" "$D/libvulkan_freedreno.so"
-        else
-            build_turnip "$D"
-        fi'''
-          new_copy = '''    if [ "${TURNIP:-}" = none ]; then
-            rm -f "$D/libvulkan_freedreno.so"
-        elif [ -n "${TURNIP:-}" ]; then
-            if [ ! -s "${TURNIP_NOTICES:-}" ]; then
-                echo "TURNIP=$TURNIP needs TURNIP_NOTICES=FILE" >&2
-                exit 1
-            fi
-            cp "$TURNIP" "$D/libvulkan_freedreno.so"
-        else
-            build_turnip "$D"
-        fi'''
-          if old_copy not in s:
-              raise SystemExit("could not locate Turnip build branch; refusing fuzzy edit")
-          s = s.replace(old_copy, new_copy, 1)
-          old_notice = '''        if [ -n "${TURNIP:-}" ]; then
-            echo "== Turnip (libvulkan_freedreno.so), built elsewhere"
-            cat "$TURNIP_NOTICES"; echo
-        else
-            echo "== Mesa $(cat "$GPU_SRC/mesa/VERSION" 2>/dev/null) (Turnip, libvulkan_freedreno.so)"
-            cat "$GPU_SRC/mesa/docs/license.rst"; echo
-            mesa_notices "$GPU_OUT/mesa/build" "$GPU_SRC/mesa/licenses" "$GPU_SRC/mesa"
-        fi'''
-          new_notice = '''        if [ "${TURNIP:-}" = none ]; then
-            :
-        elif [ -n "${TURNIP:-}" ]; then
-            echo "== Turnip (libvulkan_freedreno.so), built elsewhere"
-            cat "$TURNIP_NOTICES"; echo
-        else
-            echo "== Mesa $(cat "$GPU_SRC/mesa/VERSION" 2>/dev/null) (Turnip, libvulkan_freedreno.so)"
-            cat "$GPU_SRC/mesa/docs/license.rst"; echo
-            mesa_notices "$GPU_OUT/mesa/build" "$GPU_SRC/mesa/licenses" "$GPU_SRC/mesa"
-        fi'''
-          if old_notice not in s:
-              raise SystemExit("could not locate Turnip notice branch; refusing fuzzy edit")
-          p.write_text(s.replace(old_notice, new_notice, 1))
-          PY
 
       - name: Build iDroid GPU host and bundle with source PanVK
         working-directory: idroid
