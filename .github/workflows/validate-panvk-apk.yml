@@ -1,0 +1,30 @@
+name: Validate PanVK APK workflow
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-panvk-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@latest
+
+      - name: Validate APK workflow
+        run: "$(go env GOPATH)/bin/actionlint" .github/workflows/build-idroid-panvk-apk.yml
