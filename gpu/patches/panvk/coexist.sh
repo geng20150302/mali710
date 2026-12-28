@@ -51,6 +51,13 @@ def once(old, new, label):
     s = s.replace(old, new, 1)
 once('List<String> command(String libs, File host, TurnipMode turnip) {',
       'List<String> command(String libs, File host, TurnipMode turnip, File shaderCache) {', 'Attempt.command signature')
+# Keep the three-argument overload used by the upstream GPU driver unit tests.
+once('List<String> command(String libs, File host, TurnipMode turnip, File shaderCache) {',
+      'List<String> command(String libs, File host, TurnipMode turnip) {\n'
+      '            return command(libs, host, turnip, new File(host.getParentFile(), "mesa-cache"));\n'
+      '        }\n\n'
+      '        List<String> command(String libs, File host, TurnipMode turnip, File shaderCache) {',
+      'Attempt.command compatibility overload')
 once('cmd.addAll(driver(libs, driver, turnip));',
       'cmd.addAll(driver(libs, driver, turnip, shaderCache));', 'driver call')
 once('private static List<String> driver(String libs, Driver drv, TurnipMode turnip) {',
