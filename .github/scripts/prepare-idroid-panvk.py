@@ -25,7 +25,7 @@ manifest = root / "app/AndroidManifest.xml"
 text = manifest.read_text(encoding="utf-8")
 text = text.replace('android:label="iDroid"', 'android:label="PanVK Lab"')
 # The launcher icon is optional; omit it rather than referencing a framework drawable.
-text = "\\n".join(line for line in text.splitlines() if "android:icon=" not in line) + "\\n"
+text = chr(10).join(line for line in text.splitlines() if "android:icon=" not in line) + chr(10)
 manifest.write_text(text, encoding="utf-8")
 
 gpu_candidates = list((root / "app/src").rglob("Gpu.java"))
