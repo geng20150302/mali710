@@ -69,7 +69,7 @@ jobs:
           test -s panvk-candidate/libvulkan_panfrost.so
           test -s panvk-candidate/NOTICE.md
           test -s panvk-candidate/PROVENANCE.json
-          (cd panvk-candidate && sha256sum -c SHA256SUMS)
+          (cd panvk-candidate && sed 's#\\.\\./out/##' SHA256SUMS | sha256sum -c -)
           grep -q '"repositoryRevision": "76ae8b9a4f3975628e041a70ed8a18726c5957cf"' panvk-candidate/PROVENANCE.json
           grep -q '"panArch": 10' panvk-candidate/PROVENANCE.json
           file panvk-candidate/libvulkan_panfrost.so
