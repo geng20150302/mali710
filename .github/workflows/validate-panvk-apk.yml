@@ -27,6 +27,7 @@ jobs:
         run: go install github.com/rhysd/actionlint/cmd/actionlint@latest
 
       - name: Validate APK workflow
-        run: "$(go env GOPATH)/bin/actionlint" .github/workflows/build-idroid-panvk-apk.yml
+        run: |
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/build-idroid-panvk-apk.yml
 
 # Re-trigger isolated lint validation.
