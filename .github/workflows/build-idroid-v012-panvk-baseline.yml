@@ -274,9 +274,16 @@ jobs:
             find work/src/reims-vgpu work/src/metal2vulkan -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
             scripts/gpu-sources.sh reims-vgpu metal2vulkan
           fi
-          cd work/src/reims-vgpu
-          rustup toolchain install   # the one its rust-toolchain.toml names
-          rustup target add aarch64-linux-android
+          for crate in work/src/reims-vgpu work/src/metal2vulkan; do
+            test -f "$crate/rust-toolchain.toml"
+            toolchain="$(python3 -c 'import pathlib,tomllib,sys; print(tomllib.loads(pathlib.Path(sys.argv[1]).read_text())["toolchain"]["channel"])' "$crate/rust-toolchain.toml")"
+            echo "Preparing Android Rust target for $crate ($toolchain)"
+            rustup toolchain install "$toolchain" --profile minimal --component rust-src
+            rustup target add --toolchain "$toolchain" aarch64-linux-android
+            libdir="$(rustup run "$toolchain" rustc --print target-libdir --target aarch64-linux-android)"
+            test -d "$libdir"
+            printf 'Verified %s: %s\\n' "$toolchain" "$libdir"
+          done
 
       - name: ikernel
         run: scripts/build.sh
