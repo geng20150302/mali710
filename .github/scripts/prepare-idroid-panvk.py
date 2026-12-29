@@ -66,9 +66,9 @@ display_source = replace_once(
 )
 display_source = replace_once(
     display_source,
-    "       say_(\"the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits \"\n"
-    "            \"for release, %zu held)\",\n"
-    "            frames_, t - since_, presented_, released_, dropped_, waited_, held_.size() + held_ahb_.size());\n",
+    "      say_(\"the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits \"\n"
+    "           \"for release, %zu held)\",\n"
+    "           frames_, t - since_, presented_, released_, dropped_, waited_, held_.size() + held_ahb_.size());\n",
     "       say_(\"the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits \"\n"
     "            \"for release, %zu held; PanVK acquire fences %u, wait %.2f ms, max %.2f ms, >16 ms %u)\",\n"
     "            frames_, t - since_, presented_, released_, dropped_, waited_, held_.size() + held_ahb_.size(),\n"
