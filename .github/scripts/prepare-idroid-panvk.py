@@ -122,16 +122,16 @@ gpu_text = gpu.read_text(encoding="utf-8")
 # Android's compositor and launcher. Keep ADPF frame hints enabled; this isolates
 # the host's manual frame-thread boost as an A/B variable on Mali devices.
 host_cmd = (
-    '                List<String> cmd = a.command(libs, host, policy.turnip);\\n'
-    '                cmd.addAll(hostFlags(home));\\n'
+    '                List<String> cmd = a.command(libs, host, policy.turnip);\n'
+    '                cmd.addAll(hostFlags(home));\n'
 )
 if gpu_text.count(host_cmd) != 1:
     raise SystemExit(f"expected exactly one runtime host command insertion point, found {gpu_text.count(host_cmd)}")
 gpu_text = gpu_text.replace(
     host_cmd,
-    '                List<String> cmd = a.command(libs, host, policy.turnip);\\n'
-    '                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");\\n'
-    '                cmd.addAll(hostFlags(home));\\n',
+    '                List<String> cmd = a.command(libs, host, policy.turnip);\n'
+    '                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");\n'
+    '                cmd.addAll(hostFlags(home));\n',
     1,
 )
 gpu.write_text(gpu_text, encoding="utf-8")
