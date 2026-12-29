@@ -36,9 +36,11 @@ jobs:
       SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '52114857977' }}
 
     steps:
-      - name: Checkout PanVK build tools
+      - name: Checkout PanVK build tools with acquire-fence diagnostics
         uses: actions/checkout@v4
         with:
+          repository: geng20150302/mali710
+          ref: diag/panvk-acquire-fence-timing
           path: panvk-tools
 
       - name: Checkout iDroid v0.13.0 source
