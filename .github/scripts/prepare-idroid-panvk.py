@@ -355,6 +355,60 @@ signal_source = replace_once(
 )
 procsignal.write_text(signal_source, encoding="utf-8")
 
+# The upstream 64 MiB Private-pool patch was measured on Adreno 840. Keep its
+# larger allocation unit for 3x surfaces, but use one warm reserve and a 3 s
+# quiet window in PanVK Lab to limit Mali shared-memory retention.
+pool_patch = root / "gpu/patches/metal2vulkan/Runtime-raise-Private-pool-unit-to-64-MiB-keep-2-res.patch"
+pool_source = pool_patch.read_text(encoding="utf-8")
+pool_source = replace_once(
+    pool_source,
+    "Subject: [PATCH] Runtime: raise Private pool unit to 64 MiB, keep 2 reserve\n units, and widen quiet timeout\n",
+    "Subject: [PATCH] PanVK Lab: keep 64 MiB Private units, 1 reserve, 3 s quiet timeout\n",
+    "PanVK Lab private-pool patch subject",
+)
+pool_source = replace_once(
+    pool_source,
+    "at 16 MiB), keep 2 wholly free Private reserve units while active\n"
+    "(still reclaiming to 1 under Pass::Quiet / Pass::Short and 0 when no\n"
+    "blocks are live), widen QUIET_NANOS to 10 s, bump replay\n",
+    "at 16 MiB), keep 1 wholly free Private reserve unit while active\n"
+    "(still reclaiming to 1 under Pass::Quiet / Pass::Short and 0 when no\n"
+    "blocks are live), set QUIET_NANOS to 3 s for PanVK Lab, bump replay\n",
+    "PanVK Lab private-pool rationale",
+)
+pool_source = replace_once(
+    pool_source,
+    "+pub(crate) const PRIVATE_RESERVE_UNITS: usize = 2;\n",
+    "+pub(crate) const PRIVATE_RESERVE_UNITS: usize = 1;\n",
+    "PanVK Lab private reserve count",
+)
+pool_source = replace_once(
+    pool_source,
+    "+/// The quiet time, in nanoseconds of [`host_time`](crate::host_time): 10 seconds. Once the device\n",
+    "+/// The quiet time, in nanoseconds of [`host_time`](crate::host_time): 3 seconds. Once the device\n",
+    "PanVK Lab private-pool quiet comment",
+)
+pool_source = replace_once(
+    pool_source,
+    "+/// held after 10 quiet seconds; the clock runs only while nothing is in flight, so no device's\n",
+    "+/// held after 3 quiet seconds; the clock runs only while nothing is in flight, so no device's\n",
+    "PanVK Lab private-pool retention comment",
+)
+pool_source = replace_once(
+    pool_source,
+    "+pub(crate) const QUIET_NANOS: u64 = 10_000_000_000;\n",
+    "+pub(crate) const QUIET_NANOS: u64 = 3_000_000_000;\n",
+    "PanVK Lab private-pool quiet interval",
+)
+pool_source = replace_once(
+    pool_source,
+    "// Once Private holds a live block, active reserve grows to PRIVATE_RESERVE_UNITS (2).",
+    "// Once Private holds a live block, active reserve grows to PRIVATE_RESERVE_UNITS (1).",
+    "PanVK Lab private-pool test comment",
+)
+pool_patch.write_text(pool_source, encoding="utf-8")
+
+
 manifest_text = manifest.read_text(encoding="utf-8")
 assert f'package="{new}"' in manifest_text
 assert 'android:label="PanVK Lab"' in manifest_text
