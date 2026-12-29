@@ -1250,7 +1250,7 @@ void test_frame_boost_disabled_for_panvk() {
   g = &fake;
   fake.policies = sm8735();
   fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
-  fake.threads = {{401, "gpu-service"}, {402, "rvg-compile-0"}};
+  fake.threads = {{401, "gpu-client-401"}, {402, "rvg-compile-0"}};
   GpuPerf perf(seam_say, test_seams());
   perf.set_frame_boost_enabled(false);
   perf.init();
