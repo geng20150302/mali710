@@ -138,6 +138,131 @@ gpu.write_text(gpu_text, encoding="utf-8")
 if gpu_text.count('cmd.add("--no-frame-boost")') != 1:
     raise SystemExit("PanVK Lab must disable exactly one explicit host frame boost")
 
+# The pinned iDroid v0.13 host predates the build-tools branch's no-frame-boost
+# switch. Add it here to the actual checked-out host sources, not just the APK args.
+gpu_perf = root / "gpu/host/gpu_perf.hpp"
+perf_source = gpu_perf.read_text(encoding="utf-8")
+perf_source = replace_once(
+    perf_source,
+    "  explicit GpuPerf(void (*say)(const char* fmt, ...)) : say_(say) { defaults(); }\n",
+    "  explicit GpuPerf(void (*say)(const char* fmt, ...)) : say_(say) { defaults(); }\n"
+    "  void set_frame_boost_enabled(bool enabled) {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    frame_boost_enabled_ = enabled;\n"
+    "  }\n",
+    "GpuPerf frame-boost setter",
+)
+perf_source = replace_once(
+    perf_source,
+    "  void init() {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    plan_locked();\n"
+    "  }\n",
+    "  void init() {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    if (!frame_boost_enabled_) {\n"
+    "      say_(\"the CPU placement: explicit frame-thread nice/affinity boost disabled; ADPF hints remain enabled\");\n"
+    "      return;\n"
+    "    }\n"
+    "    plan_locked();\n"
+    "  }\n",
+    "GpuPerf disabled init",
+)
+perf_source = replace_once(
+    perf_source,
+    "    if (!hold) {\n"
+    "      pending_scan_.store(true, std::memory_order_relaxed);\n"
+    "      return;\n"
+    "    }\n"
+    "    const auto now = seams_.now();\n",
+    "    if (!hold) {\n"
+    "      pending_scan_.store(true, std::memory_order_relaxed);\n"
+    "      return;\n"
+    "    }\n"
+    "    if (!frame_boost_enabled_) {\n"
+    "      const auto now = seams_.now();\n"
+    "      last_refresh_ns_.store(std::chrono::duration_cast<std::chrono::nanoseconds>(\n"
+    "          now.time_since_epoch()).count(), std::memory_order_relaxed);\n"
+    "      pending_scan_.store(false, std::memory_order_relaxed);\n"
+    "      if (hint) hint->offer_threads(seams_.threads());\n"
+    "      return;\n"
+    "    }\n"
+    "    const auto now = seams_.now();\n",
+    "GpuPerf no-boost placement path",
+)
+perf_source = replace_once(
+    perf_source,
+    "  bool boost_tid(int32_t tid, int nice_val, bool pin_p, Refusal* refused = nullptr) {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    plan_locked(allowed_cache_fresh_locked());\n",
+    "  bool boost_tid(int32_t tid, int nice_val, bool pin_p, Refusal* refused = nullptr) {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    if (!frame_boost_enabled_) return true;\n"
+    "    plan_locked(allowed_cache_fresh_locked());\n",
+    "GpuPerf no-boost direct thread placement",
+)
+perf_source = replace_once(
+    perf_source,
+    "  bool place_thread(int32_t tid, const std::string& comm) {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    plan_locked(allowed_cache_fresh_locked());\n",
+    "  bool place_thread(int32_t tid, const std::string& comm) {\n"
+    "    std::lock_guard<std::mutex> hold(lock_);\n"
+    "    if (!frame_boost_enabled_) return true;\n"
+    "    plan_locked(allowed_cache_fresh_locked());\n",
+    "GpuPerf no-boost client thread placement",
+)
+perf_source = replace_once(
+    perf_source,
+    "  GpuPlan plan_{};\n",
+    "  GpuPlan plan_{};\n"
+    "  bool frame_boost_enabled_ = true;\n",
+    "GpuPerf frame-boost state",
+)
+gpu_perf.write_text(perf_source, encoding="utf-8")
+
+gpu_host = root / "gpu/host/gpu-host.cpp"
+host_source = gpu_host.read_text(encoding="utf-8")
+host_source = replace_once(
+    host_source,
+    "bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)\n",
+    "bool g_frame_boost = true;  // --no-frame-boost: leave CPU scheduling to Android\n"
+    "bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)\n",
+    "gpu-host frame-boost option",
+)
+host_source = replace_once(
+    host_source,
+    "    perf_.init();\n",
+    "    perf_.set_frame_boost_enabled(g_frame_boost);\n"
+    "    perf_.init();\n",
+    "gpu-host frame-boost initialization",
+)
+host_source = replace_once(
+    host_source,
+    "    } else if (!strcmp(argv[arg], \"--no-frame-hint\")) {\n"
+    "      g_frame_hint = false;\n",
+    "    } else if (!strcmp(argv[arg], \"--no-frame-boost\")) {\n"
+    "      g_frame_boost = false;\n"
+    "    } else if (!strcmp(argv[arg], \"--no-frame-hint\")) {\n"
+    "      g_frame_hint = false;\n",
+    "gpu-host no-frame-boost argument",
+)
+host_source = replace_once(
+    host_source,
+    "            \"                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--no-guest-work-hint]\\n\"\n",
+    "            \"                [--trace-frames] [--trace-pipelines] [--no-frame-boost] [--no-frame-hint] [--no-guest-work-hint]\\n\"\n",
+    "gpu-host usage synopsis",
+)
+host_source = replace_once(
+    host_source,
+    "            \"  --no-frame-hint  no performance hint session of this process's threads, which each frame's\\n\"\n",
+    "            \"  --no-frame-boost disable explicit frame-thread nice -8 and P-core affinity; keep ADPF hints\\n\"\n"
+    "            \"  --no-frame-hint  no performance hint session of this process's threads, which each frame's\\n\"\n",
+    "gpu-host no-frame-boost help",
+)
+gpu_host.write_text(host_source, encoding="utf-8")
+print("Added a real PanVK-only --no-frame-boost switch; ADPF frame hints remain enabled.")
+
 # The 2026-12-29 device logs showed host MemAvailable falling to ~0.9 GiB
 # while the guest retained several suspended apps. Keep more Android headroom
 # in this Mali-only lab build: shed on-demand extensions below 18%, and enter
