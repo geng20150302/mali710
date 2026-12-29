@@ -1,9 +1,8 @@
 name: Build co-installable PanVK Lab APK
-# PR builds are enabled by the default-branch workflow for this base branch.
 
 on:
   pull_request:
-    branches: [main]
+    branches: [fix/v013-inject-acquire-fence-metrics]
     paths:
       - '.github/workflows/build-idroid-panvk-apk.yml'
       - 'app/src/**'
@@ -35,7 +34,7 @@ concurrency:
 
 jobs:
   build-apk:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-latest
     timeout-minutes: 120
     env:
