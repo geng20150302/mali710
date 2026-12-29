@@ -1,5 +1,6 @@
 name: Build PanVK G710 source candidate
 # Re-run source build to exercise the workflow_run handoff into the co-installable iDroid APK pipeline.
+# Diagnostic lab APK now checks out diag/panvk-acquire-fence-timing for acquire-fence timing counters.
 
 on:
   workflow_dispatch:
