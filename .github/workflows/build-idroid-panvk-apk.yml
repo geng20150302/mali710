@@ -5,6 +5,7 @@ on:
     branches: [fix/v013-inject-acquire-fence-metrics]
     paths:
       - '.github/workflows/build-idroid-panvk-apk.yml'
+      - '.github/scripts/prepare-idroid-panvk.py'
       - 'app/src/**'
       - 'gpu/host/**'
       - 'tests/host/**'
