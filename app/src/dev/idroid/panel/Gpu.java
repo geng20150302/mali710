@@ -351,6 +351,7 @@ final class Gpu {
             boolean timedOut = false;
             for (Attempt a : attempts(c, home, policy)) {
                 List<String> cmd = a.command(libs, host, policy.turnip);
+                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");
                 Collections.addAll(cmd, "-v", SOCKET + "-probe");
                 long from = log.length();
                 Process p = launch(cmd, dir, log, a.small);
