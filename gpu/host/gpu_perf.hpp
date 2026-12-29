@@ -225,9 +225,11 @@ class GpuPerf {
   };
 
   // `say` writes a line of the host's log.
-  explicit GpuPerf(void (*say)(const char* fmt, ...)) : say_(say) { defaults(); }
+  explicit GpuPerf(void (*say)(const char* fmt, ...), bool balanced = false)
+      : say_(say), balanced_(balanced) { defaults(); }
   // A test's: the CPU and the process as `seams` gives them.
-  GpuPerf(void (*say)(const char* fmt, ...), const Seams& seams) : say_(say), seams_(seams) {}
+  GpuPerf(void (*say)(const char* fmt, ...), const Seams& seams)
+      : say_(say), seams_(seams) {}
 
   // The plan, once: logs how the CPU's clusters were read, or why there is no placement.
   void init() {
@@ -306,7 +308,8 @@ class GpuPerf {
         auto it = boosted_.find(t.tid);
         if (it != boosted_.end() && it->second == t.comm && affinity_intact_locked(t.tid)) continue;
         Refusal refused;
-        if (boost_tid_locked(t.tid, -8, true, &refused, &t.comm)) {
+        if (balanced_ ? boost_tid_locked(t.tid, 0, false, &refused, &t.comm)
+                      : boost_tid_locked(t.tid, -8, true, &refused, &t.comm)) {
           boosted_[t.tid] = t.comm;
         } else if (refused.refused) {
           note_refusal(t.tid, t.comm, refused);
@@ -360,7 +363,8 @@ class GpuPerf {
     auto it = boosted_.find(tid);
     if (it != boosted_.end() && it->second == comm && affinity_intact_locked(tid)) return true;
     Refusal refused;
-    if (boost_tid_locked(tid, -8, true, &refused, &comm)) {
+    if (balanced_ ? boost_tid_locked(tid, 0, false, &refused, &comm)
+                  : boost_tid_locked(tid, -8, true, &refused, &comm)) {
       boosted_[tid] = comm;
       return true;
     }
@@ -544,8 +548,12 @@ class GpuPerf {
         say_("the CPU placement: %s", plan_.why.c_str());
       } else {
         std::string cpus = format_cpus(plan_.cpus);
-        say_("the CPU placement: %s; the frame threads get nice -8 on cpu %s", plan_.why.c_str(),
-             cpus.c_str());
+        if (balanced_)
+          say_("the CPU placement: %s; balanced mode leaves frame-thread priority and affinity to Android",
+               plan_.why.c_str());
+        else
+          say_("the CPU placement: %s; the frame threads get nice -8 on cpu %s", plan_.why.c_str(),
+               cpus.c_str());
       }
     }
     return was_planned;
@@ -700,6 +708,7 @@ class GpuPerf {
   static std::chrono::steady_clock::time_point steady_now() { return std::chrono::steady_clock::now(); }
 
   void (*say_)(const char* fmt, ...) = nullptr;
+  bool balanced_ = false;
   Seams seams_{};
   std::mutex lock_;  // one look at /proc at a time
   GpuPlan plan_{};

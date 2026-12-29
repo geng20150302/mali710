@@ -235,6 +235,12 @@ final class Gpu {
                 // the driver's, so that they can change them. Production boots omit -v.
                 List<String> cmd = a.command(libs, host, policy.turnip);
                 cmd.addAll(hostFlags(home));
+                // PanVK is experimental on Mali. Do not ask PowerHAL for extra CPU/GPU headroom
+                // on every present while diagnosing sustained heat and frame pacing.
+                if (a.driver == Driver.PANVK) {
+                    cmd.add("--balanced-cpu");
+                    cmd.add("--no-frame-hint");
+                }
                 PhoneDisplay drawn = a.probe.cpuRendering() ? lighter : display;
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
                 // them, and the identity says what the guest was told to draw. A watch's stay the
