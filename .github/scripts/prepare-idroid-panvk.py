@@ -176,6 +176,12 @@ header_source = replace_once(
 )
 header_source = replace_once(
     header_source,
+    "(about 7.5 GB of MemTotal, 12% being under 0.9 GB) the guest starts giving memory back",
+    "(about 7.5 GB of MemTotal, 18% being under 1.35 GB) the guest starts giving memory back",
+    "PanVK Lab memory-headroom explanation",
+)
+header_source = replace_once(
+    header_source,
     "  long severe_pct;       // below it, WebKit helpers and non-core daemons (6%, 600 MB at least,\n",
     "  long severe_pct;       // below it, WebKit helpers and non-core daemons (11%, 600 MB at least,\n",
     "PanVK Lab severe threshold comment",
@@ -185,6 +191,7 @@ proc_header.write_text(header_source, encoding="utf-8")
 locktest = root / "tests/host/locktest.cpp"
 test_source = locktest.read_text(encoding="utf-8")
 replacements = [
+    ("// Levels by host memory: unchanged where it is ample, floored in bytes on an 8 GB phone.", "// Levels by host memory: earlier on-demand shedding, with interactive extensions retained until 12%."),
     ("check_budget(16000000, 1600000, 0, 0, 0, 8);", "check_budget(16000000, 1600000, 0, 0, 0, 16);"),
     ("check_budget(16000000, 960000, 0, 0, 0, 8);  // exactly 6%", "check_budget(16000000, 960000, 0, 0, 0, 16);  // below the 11% severe threshold"),
     ("check_budget(7594836, 1139225, 0, 0, 0, 8);  // 15% on an 8 GB host is below the 1.2 GB floor", "check_budget(7594836, 1139225, 0, 0, 0, 8);  // 15% is below the 18% lab threshold"),
