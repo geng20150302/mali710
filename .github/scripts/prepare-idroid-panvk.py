@@ -152,10 +152,8 @@ proc_source = replace_once(
 )
 proc_source = replace_once(
     proc_source,
-    "on-demand extensions\n"
     "// (widget and poster .appex processes, which launchd starts again when asked) below 12%,\n"
     "// and non-core system daemons below 6%. Core daemons (including iDroid's own installer and\n",
-    "on-demand extensions\n"
     "// (widget and poster .appex processes, which launchd starts again when asked) below 18%,\n"
     "// and non-core system daemons below 11%. Core daemons (including iDroid's own installer and\n",
     "PanVK Lab memory-pressure policy documentation",
