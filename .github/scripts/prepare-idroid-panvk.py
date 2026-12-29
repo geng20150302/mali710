@@ -130,13 +130,19 @@ if gpu_text.count(host_cmd) != 1:
 gpu_text = gpu_text.replace(
     host_cmd,
     '                List<String> cmd = a.command(libs, host, policy.turnip);\n'
-    '                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");\n'
+    '                if (a.driver == Driver.PANVK) {\n'
+    '                    cmd.add("--no-frame-boost");\n'
+    '                    cmd.add("--env");\n'
+    '                    cmd.add("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1");\n'
+    '                }\n'
     '                cmd.addAll(hostFlags(home));\n',
     1,
 )
 gpu.write_text(gpu_text, encoding="utf-8")
 if gpu_text.count('cmd.add("--no-frame-boost")') != 1:
     raise SystemExit("PanVK Lab must disable exactly one explicit host frame boost")
+if gpu_text.count('cmd.add("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1")') != 1:
+    raise SystemExit("PanVK Lab must enable the documented Mali external-memory import path exactly once")
 
 # The pinned iDroid v0.13 host predates the build-tools branch's no-frame-boost
 # switch. Add it here to the actual checked-out host sources, not just the APK args.
