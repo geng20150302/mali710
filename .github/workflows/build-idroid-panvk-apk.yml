@@ -1,4 +1,5 @@
 name: Build co-installable PanVK Lab APK
+# PR builds are enabled by the matching workflow on the PR base branch.
 
 on:
   pull_request:
