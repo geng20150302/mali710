@@ -135,6 +135,8 @@ gpu_text = gpu_text.replace(
     1,
 )
 gpu.write_text(gpu_text, encoding="utf-8")
+if gpu_text.count('cmd.add("--no-frame-boost")') != 1:
+    raise SystemExit("PanVK Lab must disable exactly one explicit host frame boost")
 
 manifest_text = manifest.read_text(encoding="utf-8")
 assert f'package="{new}"' in manifest_text
