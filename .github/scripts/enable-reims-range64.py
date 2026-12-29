@@ -1,35 +1,22 @@
 #!/usr/bin/env python3
-"""Apply the narrowly scoped v0.13 PanVK range-cap experiment."""
+"""Verify the v0.13 iDroid patch series already enables 64 chunk runs."""
 
 from pathlib import Path
 
 source = Path("work/src/reims-vgpu/crates/reims-vgpu-vulkan/src/rt_platform/copied.rs")
 text = source.read_text()
-old = "const MAX_RANGES: usize = 16;"
-new = "const MAX_RANGES: usize = 64;"
-if text.count(old) != 1:
-    raise SystemExit(f"expected exactly one upstream MAX_RANGES=16, found {text.count(old)}")
-text = text.replace(old, new, 1)
 
-anchor = "    #[test]\n    fn blit_ranges_coalesce_clamp_and_fall_back_independently()"
-test = """    #[test]
-    fn sync_ranges_keep_more_than_sixteen_disjoint_runs() {
-        let mut ranges = Ranges::EMPTY;
-        for run in 0..17 {
-            let start = run * 2 * CHUNK;
-            ranges.add(start..start + CHUNK);
-        }
-        assert!(matches!(&ranges, Ranges::Known(runs) if runs.len() == 17));
-        let visited: Vec<_> = ranges
-            .chunks(&Ranges::EMPTY, 34 * CHUNK)
-            .flatten()
-            .collect();
-        assert_eq!(visited, (0..34).step_by(2).collect::<Vec<_>>());
-    }
+# iDroid v0.13.0 already carries
+# gpu/patches/reims-vgpu/Track-up-to-64-chunk-runs-on-each-side-of-a-copy.patch.
+# Do not reapply the older 16 -> 64 experiment or inject a duplicate test.
+required = {
+    "64-run limit": "const MAX_RANGES: usize = 64;",
+    "range-limit regression coverage": "fn chunk_runs_keep_gaps_and_limit_each_side_separately()",
+    "refused-commit retry coverage": "fn pending_chunks_survive_a_refused_commit()",
+}
+for label, marker in required.items():
+    count = text.count(marker)
+    if count != 1:
+        raise SystemExit(f"expected exactly one {label} marker, found {count}")
 
-"""
-if text.count(anchor) != 1:
-    raise SystemExit("could not uniquely locate the upstream range fallback test")
-text = text.replace(anchor, test + anchor, 1)
-source.write_text(text)
-print("Applied v0.13 range-cap experiment: MAX_RANGES 16 -> 64")
+print("Verified iDroid v0.13.0 already applies the 64-chunk-run patch and regression tests.")
