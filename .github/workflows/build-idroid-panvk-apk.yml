@@ -141,13 +141,18 @@ jobs:
             printf 'Verified %s: %s\n' "$toolchain" "$libdir"
           done
 
-          # Experimental, isolated port: retain v0.13's chunk-rounded range logic,
-          # but raise its per-side disjoint-run cap from 16 to 64.
+          # v0.13 already carries the 64-run patch. Verify it and run both
+          # existing regression tests; fail if a stale filter runs zero tests.
           python3 ../panvk-tools/.github/scripts/enable-reims-range64.py
           (
             cd work/src/reims-vgpu
-            CARGO_TARGET_DIR="$RUNNER_TEMP/reims-range64-test" \
-              cargo test -p reims-vgpu-vulkan --lib sync_ranges_keep_more_than_sixteen_disjoint_runs
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/reims-range64-test"
+            cargo test -p reims-vgpu-vulkan --lib chunk_runs_keep_gaps_and_limit_each_side_separately \
+              | tee "$RUNNER_TEMP/range64-test.log"
+            grep -Eq '1 passed; 0 failed' "$RUNNER_TEMP/range64-test.log"
+            cargo test -p reims-vgpu-vulkan --lib pending_chunks_survive_a_refused_commit \
+              | tee "$RUNNER_TEMP/refused-commit-test.log"
+            grep -Eq '1 passed; 0 failed' "$RUNNER_TEMP/refused-commit-test.log"
           )
 
           PANVK="$PANVK" PANVK_NOTICES="$PANVK_NOTICES" scripts/build-gpu.sh lib bundle host
