@@ -306,7 +306,6 @@ class GpuPerf {
         background_.erase(t.tid);
         bg_refused_.erase(t.tid);
         if (!frame_boost_enabled_) continue;
-        bg_refused_.erase(t.tid);
         reconcile_managed_comm_locked(t.tid, t.comm);
         auto it = boosted_.find(t.tid);
         if (it != boosted_.end() && it->second == t.comm && affinity_intact_locked(t.tid)) continue;
