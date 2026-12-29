@@ -152,6 +152,12 @@ proc_source = replace_once(
 )
 proc_source = replace_once(
     proc_source,
+    "  // Floors in bytes: with a MemTotal of 10 GB or more, 12% and 6% are already above them.\n",
+    "  // Floors in bytes: with a MemTotal of 10 GB or more, 18% and 11% are already above them.\n",
+    "PanVK Lab memory floor comment",
+)
+proc_source = replace_once(
+    proc_source,
     "// (widget and poster .appex processes, which launchd starts again when asked) below 12%,\n"
     "// and non-core system daemons below 6%. Core daemons (including iDroid's own installer and\n",
     "// (widget and poster .appex processes, which launchd starts again when asked) below 18%,\n"
@@ -164,8 +170,8 @@ proc_header = root / "kernel/proc.h"
 header_source = proc_header.read_text(encoding="utf-8")
 header_source = replace_once(
     header_source,
-    "//                         their number (12% where memory is ample, 1.2 GB at least)\n",
-    "//                         their number (18% where memory is ample, 1.2 GB at least)\n",
+    "12% where memory is ample",
+    "18% where memory is ample",
     "PanVK Lab on-demand threshold comment",
 )
 header_source = replace_once(
