@@ -1,6 +1,13 @@
 name: Build co-installable PanVK Lab APK
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-idroid-panvk-apk.yml'
+      - 'app/src/**'
+      - 'gpu/host/**'
+      - 'tests/host/**'
   push:
     branches: [main]
     paths:
@@ -14,7 +21,7 @@ on:
       source_run_id:
         description: "Successful mali710 source-candidate Actions run ID"
         required: false
-        default: '52114857977'
+        default: '52440032095'
         type: string
 
 permissions:
@@ -33,14 +40,14 @@ jobs:
     env:
       IDROID_REVISION: 4303b0f16d2c339d9c2df44ad9711fa0fa5d4673
       NDK_VERSION: 29.0.14206865
-      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '52114857977' }}
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '52440032095' }}
 
     steps:
       - name: Checkout PanVK build tools with acquire-fence diagnostics
         uses: actions/checkout@v4
         with:
           repository: geng20150302/mali710
-          ref: fix/v013-inject-acquire-fence-metrics
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
           path: panvk-tools
 
       - name: Checkout iDroid v0.13.0 source
