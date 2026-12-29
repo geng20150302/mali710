@@ -3,6 +3,89 @@
 from pathlib import Path
 
 root = Path.cwd()
+
+# The pinned iDroid v0.13 host has a refactored, shared acquire-fence
+# poller. Instrument that implementation here (rather than copying the
+# older diag-branch display_out.hpp over the newer upstream file).
+display_out = root / "gpu/host/display_out.hpp"
+display_source = display_out.read_text(encoding="utf-8")
+
+def replace_once(source, old, new, label):
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"expected exactly one {label} insertion point, found {count}")
+    return source.replace(old, new, 1)
+
+display_source = replace_once(
+    display_source,
+    "    frames_ = presented_ = released_ = dropped_ = waited_ = 0;\n",
+    "    frames_ = presented_ = released_ = dropped_ = waited_ = 0;\n"
+    "    panvk_fence_polls_ = panvk_fence_wait_over_16ms_ = 0;\n"
+    "    panvk_fence_poll_ns_ = panvk_fence_poll_max_ns_ = 0;\n",
+    "fence counter reset",
+)
+display_source = replace_once(
+    display_source,
+    "    const auto deadline = std::chrono::steady_clock::now() + kPanvkFenceTimeout;\n"
+    "    pollfd p = {fence, POLLIN, 0};\n"
+    "    int waited = 0;\n",
+    "    const auto fence_started = std::chrono::steady_clock::now();\n"
+    "    const auto deadline = fence_started + kPanvkFenceTimeout;\n"
+    "    pollfd p = {fence, POLLIN, 0};\n"
+    "    int waited = 0;\n"
+    "    int poll_error = 0;\n",
+    "fence poll start",
+)
+display_source = replace_once(
+    display_source,
+    "      if (waited < 0 && errno == EINTR) continue;\n"
+    "      break;\n"
+    "    }\n"
+    "    hold.lock();\n"
+    "    --panvk_polling_;\n"
+    "    image_released_.notify_all();\n"
+    "    if (waited <= 0 || !(p.revents & POLLIN)) {\n"
+    "      if (++failures_ <= 5) say_(\"the display: PanVK acquire fence did not signal (%d)\", waited);\n",
+    "      if (waited < 0 && errno == EINTR) continue;\n"
+    "      if (waited < 0) poll_error = errno;\n"
+    "      break;\n"
+    "    }\n"
+    "    const uint64_t fence_wait_ns = static_cast<uint64_t>(\n"
+    "        std::chrono::duration_cast<std::chrono::nanoseconds>(\n"
+    "            std::chrono::steady_clock::now() - fence_started).count());\n"
+    "    hold.lock();\n"
+    "    --panvk_polling_;\n"
+    "    ++panvk_fence_polls_;\n"
+    "    panvk_fence_poll_ns_ += fence_wait_ns;\n"
+    "    if (fence_wait_ns > panvk_fence_poll_max_ns_) panvk_fence_poll_max_ns_ = fence_wait_ns;\n"
+    "    if (fence_wait_ns > 16'000'000) ++panvk_fence_wait_over_16ms_;\n"
+    "    image_released_.notify_all();\n"
+    "    if (waited <= 0 || !(p.revents & POLLIN)) {\n"
+    "      if (++failures_ <= 5) say_(\"the display: PanVK acquire fence did not signal (%d, revents=%#x, errno=%d)\", waited, p.revents, poll_error);\n",
+    "fence poll completion and error detail",
+)
+display_source = replace_once(
+    display_source,
+    "      say_(\"the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits \"\n"
+    "           \"for release, %zu held)\",\n"
+    "           frames_, t - since_, presented_, released_, dropped_, waited_, held_.size() + held_ahb_.size());\n",
+    "       say_(\"the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits \"\n"
+    "            \"for release, %zu held; PanVK acquire polls %u, poll time %.2f ms, max %.2f ms, >16 ms %u)\",\n"
+    "            frames_, t - since_, presented_, released_, dropped_, waited_, held_.size() + held_ahb_.size(),\n"
+    "            panvk_fence_polls_, panvk_fence_poll_ns_ / 1e6, panvk_fence_poll_max_ns_ / 1e6,\n"
+    "            panvk_fence_wait_over_16ms_);\n",
+    "per-second display metrics",
+)
+display_source = replace_once(
+    display_source,
+    "  int panvk_polling_ = 0;\n",
+    "  int panvk_polling_ = 0;\n"
+    "  uint32_t panvk_fence_polls_ = 0, panvk_fence_wait_over_16ms_ = 0;\n"
+    "  uint64_t panvk_fence_poll_ns_ = 0, panvk_fence_poll_max_ns_ = 0;\n",
+    "fence counter fields",
+)
+display_out.write_text(display_source, encoding="utf-8")
+print("Injected acquire-fence wait timing into the pinned iDroid v0.13 host.")
 old, new = "dev.idroid.panel", "dev.idroid.panel.panvk"
 
 # Keep Java packages, Android authorities, socket names and private-data paths in sync.
