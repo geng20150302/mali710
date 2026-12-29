@@ -249,7 +249,10 @@ class GpuPerf {
   // Whether the thread took the whole placement: a process Android has restricted to another CPU
   // set can refuse the affinity, and a refusal is retried by the next scan. `refused` says which
   // call said no, when one did.
+  void set_frame_boost_enabled(bool enabled) { frame_boost_enabled_ = enabled; }
+
   bool boost_tid(int32_t tid, int nice_val, bool pin_p, Refusal* refused = nullptr) {
+    if (!frame_boost_enabled_) return true;
     std::lock_guard<std::mutex> hold(lock_);
     plan_locked();
     return boost_tid_locked(tid, nice_val, pin_p, refused, nullptr);
@@ -302,6 +305,8 @@ class GpuPerf {
       if (is_frame_thread(t.comm)) {
         background_.erase(t.tid);
         bg_refused_.erase(t.tid);
+        if (!frame_boost_enabled_) continue;
+        bg_refused_.erase(t.tid);
         reconcile_managed_comm_locked(t.tid, t.comm);
         auto it = boosted_.find(t.tid);
         if (it != boosted_.end() && it->second == t.comm && affinity_intact_locked(t.tid)) continue;
@@ -352,6 +357,7 @@ class GpuPerf {
   // that raced with that rename may have skipped it and spent the scan window, and a later
   // QueueCreate would otherwise be the next chance to place it.
   bool place_thread(int32_t tid, const std::string& comm) {
+    if (!frame_boost_enabled_) return true;
     std::lock_guard<std::mutex> hold(lock_);
     plan_locked();
     background_.erase(tid);
@@ -701,6 +707,7 @@ class GpuPerf {
 
   void (*say_)(const char* fmt, ...) = nullptr;
   Seams seams_{};
+  bool frame_boost_enabled_ = true;  // PanVK lab can leave render threads to Android's scheduler.
   std::mutex lock_;  // one look at /proc at a time
   GpuPlan plan_{};
   bool planned_ = false;
