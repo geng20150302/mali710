@@ -92,3 +92,56 @@ replace_once("""err_free_dev:
 """, "final failure log")
 
 path.write_text(src)
+
+# PanVK kbase CSF: use the firmware-reported scoreboard count instead of a fixed 16-slot
+# FLUSH_CACHE2/WAIT mask. This is the upstream iDroid #4699 fix, applied here because this
+# experimental build is pinned to an older iDroid tree that predates its patch series.
+kbase_path = Path("src/panfrost/lib/kmod/kbase_kmod.c")
+kbase = kbase_path.read_text()
+if "const unsigned scoreboard_slots =" not in kbase:
+    def replace_kbase_once(old, new, label):
+        global kbase
+        if old not in kbase:
+            raise SystemExit("prepare PanVK kbase scoreboard fix: " + label + " anchor not found")
+        kbase = kbase.replace(old, new, 1)
+
+    replace_kbase_once("""   const uint32_t cs_features = streams[0].features;
+   kdev->csif = (struct drm_panthor_csif_info){
+""", """   const uint32_t cs_features = streams[0].features;
+   const unsigned scoreboard_slots = (cs_features >> 8) & 0xff;
+   mesa_logi("kbase: CSF scoreboard slots=%u (CS_FEATURES=0x%08x)",
+             scoreboard_slots, cs_features);
+   if (!scoreboard_slots || scoreboard_slots > 16) {
+      mesa_loge("kbase: invalid CSF scoreboard slot count (%u)", scoreboard_slots);
+      return false;
+   }
+
+   kdev->csif = (struct drm_panthor_csif_info){
+""", "scoreboard feature count")
+    replace_kbase_once("""      .scoreboard_slot_count = (cs_features >> 8) & 0xff,
+""", """      .scoreboard_slot_count = scoreboard_slots,
+""", "scoreboard slot assignment")
+    replace_kbase_once("""   const unsigned K = kdev->csif.cs_reg_count - 4;
+   const uint64_t A = (uint64_t)K, V = (uint64_t)K + 2;
+""", """   const unsigned K = kdev->csif.cs_reg_count - 4;
+   const uint64_t A = (uint64_t)K, V = (uint64_t)K + 2;
+   /* Wait only for scoreboards the firmware reports. */
+   const uint64_t wait_all = (uint64_t)BITFIELD_MASK(kdev->csif.scoreboard_slot_count) << 16;
+""", "wait mask declaration")
+    replace_kbase_once("""      kbase_csf_emit(r, cs_ins(CS_OP_FLUSH_CACHE2,
+                               (V << 40) | (0xffffull << 16) | (1u << 4) | 1u)); /* clean */
+      kbase_csf_emit(r, cs_ins(CS_OP_WAIT, 0xffffull << 16));
+""", """      kbase_csf_emit(r, cs_ins(CS_OP_FLUSH_CACHE2,
+                               (V << 40) | wait_all | (1u << 4) | 1u)); /* clean */
+      kbase_csf_emit(r, cs_ins(CS_OP_WAIT, wait_all));
+""", "flush/wait masks")
+else:
+    required = [
+        ".scoreboard_slot_count = scoreboard_slots,",
+        "const uint64_t wait_all = (uint64_t)BITFIELD_MASK(kdev->csif.scoreboard_slot_count) << 16;",
+        "CS_OP_WAIT, wait_all",
+    ]
+    if not all(token in kbase for token in required):
+        raise SystemExit("prepare PanVK kbase scoreboard fix: partial prior application")
+kbase_path.write_text(kbase)
+PY
