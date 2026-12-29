@@ -205,6 +205,7 @@ replacements = [
     ('printf("shed_tier(16 GB, WebKit at 8%% and 5%%): FAILED\\\n");', 'printf("shed_tier(16 GB, WebKit at 12%% and 8%%): FAILED\\\n");'),
     ("// Low memory (< ondemand_pct = 12% on 12 GB): drop to 4 user apps (>=45s), 0 helpers.", "// Low memory (< severe_pct = 11% on 12 GB): keep 1 suspended app (>=15s), 0 helpers."),
     ("if (low12.keep_suspended_apps != 4 || low12.keep_suspended_helpers != 0 ||\n          low12.min_suspended_ns != 45 * kSec)", "if (low12.keep_suspended_apps != 1 || low12.keep_suspended_helpers != 0 ||\n          low12.min_suspended_ns != 15 * kSec)"),
+    ("bg_tight.min_suspended_ns != 60 * kSec)", "bg_tight.min_suspended_ns != 45 * kSec)"),
     ("// Severe memory (< severe_pct = 6% on 12 GB): emergency floor keeps 1 app (>=15s), 0 helpers.", "// Severe memory (< severe_pct = 11% on 12 GB): keep 1 app (>=15s), 0 helpers."),
 ]
 for old,new in replacements:
