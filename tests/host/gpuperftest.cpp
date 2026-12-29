@@ -1245,6 +1245,28 @@ void test_compile_thread_deprioritized() {
         "renamed rvg-lane-0 gets render priority and unchanged compile threads are not re-niced");
 }
 
+void test_frame_boost_disabled_for_panvk() {
+  Fake fake;
+  g = &fake;
+  fake.policies = sm8735();
+  fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
+  fake.threads = {{401, "gpu-service"}, {402, "rvg-compile-0"}};
+  GpuPerf perf(seam_say, test_seams());
+  perf.set_frame_boost_enabled(false);
+  perf.init();
+  fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(50));
+  perf.apply_placement();
+  check(fake.pins.empty(), "PanVK conservative mode never pins render threads");
+  check(fake.nices == std::vector<std::pair<int32_t, int>>({
+                          {402, GpuPerf::kCompileNice},
+                      }),
+        "PanVK conservative mode leaves frame threads unboosted but still deprioritizes shader compiles");
+  check(perf.place_thread(403, "gpu-client-0") && perf.boost_tid(404, -8, true),
+        "late PanVK frame workers remain under Android scheduling");
+  check(fake.nices.size() == 1 && fake.pins.empty(),
+        "direct frame-thread placement is also disabled in PanVK conservative mode");
+}
+
 void test_compile_thread_refusal() {
   Fake fake;
   g = &fake;
@@ -1301,6 +1323,7 @@ int main() {
   test_managed_affinity_recycled_tids_and_client_rename();
   test_compile_thread_deprioritized();
   test_compile_thread_refusal();
+  test_frame_boost_disabled_for_panvk();
   printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
   return failures != 0;
 }
