@@ -1250,7 +1250,8 @@ void test_frame_boost_disabled_for_panvk() {
   g = &fake;
   fake.policies = sm8735();
   fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
-  fake.threads = {{401, "gpu-client-401"}, {402, "rvg-compile-0"}};
+  fake.threads = {{401, "gpu-client-401"}, {402, "m2v-submit"}, {403, "display-link"},
+                  {404, "rvg-lane-0"}, {405, "rvg-compile-0"}};
   GpuPerf perf(seam_say, test_seams());
   perf.set_frame_boost_enabled(false);
   perf.init();
@@ -1258,7 +1259,7 @@ void test_frame_boost_disabled_for_panvk() {
   perf.apply_placement();
   check(fake.pins.empty(), "PanVK conservative mode never pins render threads");
   check(fake.nices == std::vector<std::pair<int32_t, int>>({
-                          {402, GpuPerf::kCompileNice},
+                          {405, GpuPerf::kCompileNice},
                       }),
         "PanVK conservative mode leaves frame threads unboosted but still deprioritizes shader compiles");
   check(perf.place_thread(403, "gpu-client-0") && perf.boost_tid(404, -8, true),
