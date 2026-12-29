@@ -2,10 +2,11 @@ name: Build co-installable PanVK Lab APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, diag/panvk-acquire-fence-timing]
     paths:
       - '.github/workflows/build-idroid-panvk-apk.yml'
       - '.github/scripts/prepare-idroid-panvk.py'
+      - 'gpu/host/display_out.hpp'
   workflow_run:
     workflows: ["Build PanVK G710 source candidate"]
     types: [completed]
