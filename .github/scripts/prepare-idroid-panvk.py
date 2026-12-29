@@ -138,6 +138,86 @@ gpu.write_text(gpu_text, encoding="utf-8")
 if gpu_text.count('cmd.add("--no-frame-boost")') != 1:
     raise SystemExit("PanVK Lab must disable exactly one explicit host frame boost")
 
+# The 2026-12-29 device logs showed host MemAvailable falling to ~0.9 GiB
+# while the guest retained several suspended apps. Keep more Android headroom
+# in this Mali-only lab build: shed on-demand extensions below 18%, and enter
+# the severe guest-memory policy below 11% (one suspended app, no helpers).
+proc = root / "kernel/proc.cpp"
+proc_source = proc.read_text(encoding="utf-8")
+proc_source = replace_once(
+    proc_source,
+    "  ShedLevels l{12, 12, 6, 3};\n",
+    "  ShedLevels l{18, 12, 11, 5};\n",
+    "PanVK Lab host-memory pressure thresholds",
+)
+proc_source = replace_once(
+    proc_source,
+    "on-demand extensions\n"
+    "// (widget and poster .appex processes, which launchd starts again when asked) below 12%,\n"
+    "// and non-core system daemons below 6%. Core daemons (including iDroid's own installer and\n",
+    "on-demand extensions\n"
+    "// (widget and poster .appex processes, which launchd starts again when asked) below 18%,\n"
+    "// and non-core system daemons below 11%. Core daemons (including iDroid's own installer and\n",
+    "PanVK Lab memory-pressure policy documentation",
+)
+proc.write_text(proc_source, encoding="utf-8")
+
+proc_header = root / "kernel/proc.h"
+header_source = proc_header.read_text(encoding="utf-8")
+header_source = replace_once(
+    header_source,
+    "//                         their number (12% where memory is ample, 1.2 GB at least)\n",
+    "//                         their number (18% where memory is ample, 1.2 GB at least)\n",
+    "PanVK Lab on-demand threshold comment",
+)
+header_source = replace_once(
+    header_source,
+    "  long severe_pct;       // below it, WebKit helpers and non-core daemons (6%, 600 MB at least,\n",
+    "  long severe_pct;       // below it, WebKit helpers and non-core daemons (11%, 600 MB at least,\n",
+    "PanVK Lab severe threshold comment",
+)
+proc_header.write_text(header_source, encoding="utf-8")
+
+locktest = root / "tests/host/locktest.cpp"
+test_source = locktest.read_text(encoding="utf-8")
+replacements = [
+    ("check_budget(16000000, 1600000, 0, 0, 0, 8);", "check_budget(16000000, 1600000, 0, 0, 0, 16);"),
+    ("check_budget(16000000, 960000, 0, 0, 0, 8);  // exactly 6%", "check_budget(16000000, 960000, 0, 0, 0, 16);  // below the 11% severe threshold"),
+    ("check_budget(7594836, 1139225, 0, 0, 0, 8);  // 15% on an 8 GB host is below the 1.2 GB floor", "check_budget(7594836, 1139225, 0, 0, 0, 8);  // 15% is below the 18% lab threshold"),
+    ("check_budget(15447572, 2317135, 0, 0, 0, 0);", "check_budget(15447572, 2317135, 0, 0, 0, 8);"),
+    ("if (big.ondemand_pct != 12 || big.interactive_pct != 12 || big.severe_pct != 6 ||\n        mid.ondemand_pct != 12 || mid.interactive_pct != 12 || mid.severe_pct != 6)", "if (big.ondemand_pct != 18 || big.interactive_pct != 12 || big.severe_pct != 11 ||\n        mid.ondemand_pct != 18 || mid.interactive_pct != 12 || mid.severe_pct != 11)"),
+    ('printf("shed_levels(16 GB, 12 GB): FAILED (expected the original 12/12/6)\\\\n");', 'printf("shed_levels(16 GB, 12 GB): FAILED (expected PanVK Lab 18/12/11)\\\\n");'),
+    ("if (small.ondemand_pct != 17 || small.interactive_pct != 12 || small.severe_pct != 9)", "if (small.ondemand_pct != 18 || small.interactive_pct != 12 || small.severe_pct != 11)"),
+    ('printf("shed_levels(8 GB): FAILED (got %ld/%ld/%ld, expected 17/12/9)\\\\n", small.ondemand_pct,', 'printf("shed_levels(8 GB): FAILED (got %ld/%ld/%ld, expected 18/12/11)\\\\n", small.ondemand_pct,'),
+    ("// A 16 GB host still keeps WebKit until 6%.", "// A 16 GB PanVK Lab host keeps WebKit until the 11% severe threshold."),
+    ("if (proc::shed_tier(webkit, 8, big) != -1 || proc::shed_tier(webkit, 5, big) != 1)", "if (proc::shed_tier(webkit, 12, big) != -1 || proc::shed_tier(webkit, 8, big) != 1)"),
+    ('printf("shed_tier(16 GB, WebKit at 8%% and 5%%): FAILED\\\\n");', 'printf("shed_tier(16 GB, WebKit at 12%% and 8%%): FAILED\\\\n");'),
+    ("// Low memory (< ondemand_pct = 12% on 12 GB): drop to 4 user apps (>=45s), 0 helpers.", "// Low memory (< severe_pct = 11% on 12 GB): keep 1 suspended app (>=15s), 0 helpers."),
+    ("if (low12.keep_suspended_apps != 4 || low12.keep_suspended_helpers != 0 ||\n          low12.min_suspended_ns != 45 * kSec)", "if (low12.keep_suspended_apps != 1 || low12.keep_suspended_helpers != 0 ||\n          low12.min_suspended_ns != 15 * kSec)"),
+    ("// Severe memory (< severe_pct = 6% on 12 GB): emergency floor keeps 1 app (>=15s), 0 helpers.", "// Severe memory (< severe_pct = 11% on 12 GB): keep 1 app (>=15s), 0 helpers."),
+]
+for old,new in replacements:
+    if test_source.count(old)!=1:
+        raise SystemExit(f"locktest anchor count {test_source.count(old)} for {old[:90]!r}")
+    test_source=test_source.replace(old,new,1)
+locktest.write_text(test_source, encoding="utf-8")
+
+procsignal = root / "tests/host/procsignaltest.cpp"
+signal_source = procsignal.read_text(encoding="utf-8")
+signal_source = replace_once(
+    signal_source,
+    "const p::ShedLevels levels = p::shed_levels(7594836);  // 8 GB: severe 9%, critical 4%",
+    "const p::ShedLevels levels = p::shed_levels(7594836);  // 8 GB PanVK Lab: severe 11%, critical 5%",
+    "PanVK Lab procsignal threshold comment",
+)
+signal_source = replace_once(
+    signal_source,
+    "host_memory(10);  // low, not yet severe (under 9% with this much memory)",
+    "host_memory(12);  // low, but above the 11% severe threshold",
+    "PanVK Lab procsignal low-memory test",
+)
+procsignal.write_text(signal_source, encoding="utf-8")
+
 manifest_text = manifest.read_text(encoding="utf-8")
 assert f'package="{new}"' in manifest_text
 assert 'android:label="PanVK Lab"' in manifest_text
