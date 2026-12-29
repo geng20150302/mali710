@@ -226,6 +226,8 @@ class DisplayOut {
   void reset_counts_locked(double since) {
     since_ = since;
     frames_ = presented_ = released_ = dropped_ = waited_ = 0;
+    panvk_fence_waits_ = panvk_fence_wait_over_16ms_ = 0;
+    panvk_fence_wait_ns_ = panvk_fence_wait_max_ns_ = 0;
   }
 
   static void release_buffers(const std::vector<AHardwareBuffer*>& buffers) {
@@ -311,7 +313,8 @@ class DisplayOut {
       ++panvk_polling_;
       hold.unlock();
       constexpr auto kPanvkFenceTimeout = std::chrono::milliseconds(500);
-      const auto deadline = std::chrono::steady_clock::now() + kPanvkFenceTimeout;
+      const auto fence_started = std::chrono::steady_clock::now();
+      const auto deadline = fence_started + kPanvkFenceTimeout;
       pollfd p = {fence, POLLIN, 0};
       int waited = 0;
       for (;;) {
@@ -326,8 +329,15 @@ class DisplayOut {
         if (waited < 0 && errno == EINTR) continue;
         break;
       }
+      const uint64_t fence_wait_ns = static_cast<uint64_t>(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now() - fence_started).count());
       hold.lock();
       --panvk_polling_;
+      ++panvk_fence_waits_;
+      panvk_fence_wait_ns_ += fence_wait_ns;
+      if (fence_wait_ns > panvk_fence_wait_max_ns_) panvk_fence_wait_max_ns_ = fence_wait_ns;
+      if (fence_wait_ns > 16'000'000) ++panvk_fence_wait_over_16ms_;
       image_released_.notify_all();
       if (waited <= 0 || !(p.revents & POLLIN)) {
         if (++failures_ <= 5) say_("the display: PanVK acquire fence did not signal (%d)", waited);
@@ -424,8 +434,10 @@ class DisplayOut {
     if (!since_) since_ = t;
     if (t - since_ >= 1.0) {
       say_("the display: %u frames to the app in %.2f s (%u presents asked, %u released, %u dropped, %u waits "
-          "for release, %zu held)",
-          frames_, t - since_, presented_, released_, dropped_, waited_, held_.size());
+          "for release, %zu held; PanVK acquire fences %u, wait %.2f ms, max %.2f ms, >16 ms %u)",
+          frames_, t - since_, presented_, released_, dropped_, waited_, held_.size(),
+          panvk_fence_waits_, panvk_fence_wait_ns_ / 1e6, panvk_fence_wait_max_ns_ / 1e6,
+          panvk_fence_wait_over_16ms_);
       reset_counts_locked(t);
     }
   }
@@ -659,4 +671,6 @@ class DisplayOut {
   double since_ = 0;
   uint32_t frames_ = 0, presented_ = 0, released_ = 0, dropped_ = 0, waited_ = 0, failures_ = 0;
   int panvk_polling_ = 0;
+  uint32_t panvk_fence_waits_ = 0, panvk_fence_wait_over_16ms_ = 0;
+  uint64_t panvk_fence_wait_ns_ = 0, panvk_fence_wait_max_ns_ = 0;
 };
