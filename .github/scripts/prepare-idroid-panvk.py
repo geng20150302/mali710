@@ -106,6 +106,10 @@ for base_name in ("app", "kernel", "gpu", "scripts"):
 
 manifest = root / "app/AndroidManifest.xml"
 text = manifest.read_text(encoding="utf-8")
+package_count = text.count('package="dev.idroid.panel"')
+if package_count != 1:
+    raise SystemExit(f"expected exactly one base Android package declaration, found {package_count}")
+text = text.replace('package="dev.idroid.panel"', 'package="dev.idroid.panel.panvk"', 1)
 text = text.replace('android:label="iDroid"', 'android:label="PanVK Lab"')
 # The launcher icon is optional; omit it rather than referencing a framework drawable.
 text = chr(10).join(line for line in text.splitlines() if "android:icon=" not in line) + chr(10)
