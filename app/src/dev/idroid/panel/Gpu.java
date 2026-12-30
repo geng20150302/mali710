@@ -235,6 +235,9 @@ final class Gpu {
                 // the driver's, so that they can change them. Production boots omit -v.
                 List<String> cmd = a.command(libs, host, policy.turnip);
                 cmd.addAll(hostFlags(home));
+                // PanVK is experimental on this device: do not raise or pin its render threads
+                // ahead of Android's launcher and system compositor.
+                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");
                 PhoneDisplay drawn = a.probe.cpuRendering() ? lighter : display;
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
                 // them, and the identity says what the guest was told to draw. A watch's stay the
@@ -348,6 +351,7 @@ final class Gpu {
             boolean timedOut = false;
             for (Attempt a : attempts(c, home, policy)) {
                 List<String> cmd = a.command(libs, host, policy.turnip);
+                if (a.driver == Driver.PANVK) cmd.add("--no-frame-boost");
                 Collections.addAll(cmd, "-v", SOCKET + "-probe");
                 long from = log.length();
                 Process p = launch(cmd, dir, log, a.small);
@@ -758,6 +762,8 @@ final class Gpu {
         // paces its frames at the limit and PanelView asks the panel for its reported rate.
         // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57) so high-refresh panels do not saturate them.
         float allowed = allowedRate(c, device, a.small);
+        // Keep experimental PanVK at a 60 Hz guest cadence until sustained frame pacing is proven.
+        if (a.driver == Driver.PANVK && allowed > 60) allowed = 60;
         int limit = RefreshMode.current(c).hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));

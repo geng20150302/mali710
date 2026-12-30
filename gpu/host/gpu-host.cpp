@@ -238,6 +238,7 @@ bool g_trace_draws = false;  // --trace-draws: --trace, with each render pass's 
 bool g_trace_pipelines = false;  // Correlate device-loss records even when a command buffer never completes.
 bool g_batch = true;  // --no-batch: the bundle's messages one a call, as before SubmitBatch
 bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)
+bool g_frame_boost = true;  // --no-frame-boost: leave render-thread priority and affinity to Android.
 
 std::string format_log(const char* fmt, ...) {
   va_list ap;
@@ -409,6 +410,7 @@ class Host {
   void apply_placement() {
     perf_.apply_placement(g_frame_hint && placement_fd_ >= 0 ? &frame_hint_ : nullptr);
   }
+  void set_frame_boost_enabled(bool enabled) { perf_.set_frame_boost_enabled(enabled); }
   // Sets how long a present waits for its picture before the frame is left to the caller.
   void set_present_drawn_ms(int ms) { present_drawn_ms_ = ms; }
 
@@ -4116,6 +4118,8 @@ int main(int argc, char** argv) {
       g_batch = false;
     } else if (!strcmp(argv[arg], "--no-frame-hint")) {
       g_frame_hint = false;
+    } else if (!strcmp(argv[arg], "--no-frame-boost")) {
+      g_frame_boost = false;
     } else {
       break;
     }
@@ -4123,7 +4127,7 @@ int main(int argc, char** argv) {
   if (argc - arg != 1) {
     fprintf(stderr,
             "usage: gpu-host [-v] [--trace|--trace-draws] [--display RELAY [--mode WxH]] [--surface-ram MiB] [--no-batch]\n"
-            "                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--driver DIR] [--adapt] [--present-wait-ms MS] SOCKET\n"
+            "                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--no-frame-boost] [--driver DIR] [--adapt] [--present-wait-ms MS] SOCKET\n"
             "  SOCKET           \"@name\" is a socket in the abstract namespace\n"
             "  --surface-ram N  the IOSurfaces' memory, which the GPU uses in place: N MiB (1024; 0: none,\n"
             "                   every surface is copied)\n"
@@ -4138,6 +4142,7 @@ int main(int argc, char** argv) {
             "  --no-batch       the bundle's creates and destroys one a call, not held and sent together\n"
             "  --no-frame-hint  no performance hint session of this process's threads, which each frame's\n"
             "                   time from its swap to the window's picture is reported to (frame_hint.hpp)\n"
+            "  --no-frame-boost leave frame-thread priority and CPU affinity to Android's scheduler\n"
             "  --driver DIR     Vulkan through the driver in DIR (libvulkan_freedreno.so) in place of the\n"
             "                   device's own, by libidroid_vulkan.so beside this program\n"
             "  --adapt          show Vulkan 1.1 and 1.2 drivers to the runtime as 1.3\n"
@@ -4192,6 +4197,7 @@ int main(int argc, char** argv) {
   start_binder_pool();
   static Host host;
   static DisplayOut display(say);
+  host.set_frame_boost_enabled(g_frame_boost);
   host.set_present_drawn_ms(present_wait_ms);
   if (relay && !display.start(mode_width, mode_height, relay)) relay = nullptr;
   if (!host.start(relay ? &display : nullptr, surface_ram_mib << 20)) return 1;
